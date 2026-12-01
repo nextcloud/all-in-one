@@ -438,9 +438,10 @@ To keep the DNS records of your `*.dedyn.io` domain up to date, AIO stores a deS
 
 To replace the token:
 1. Log in at https://desec.io with the email address that AIO shows in the deSEC section of its interface. If AIO created the account, it also shows the password there.
-2. Open the token management, create a new token, e.g. named `Nextcloud AIO`, and copy its secret value. deSEC shows it only once.
-3. Optionally, restrict the token to what AIO needs: add a default policy without write permission, and two policies that allow writing the `A` and the `AAAA` record of your domain, each with an empty subname.
+2. Open the token management, create a new token, and copy its secret value. deSEC shows it only once.
+3. Optionally, restrict the token to what AIO needs: add a default policy without write permission, two policies that allow writing the `A` and the `AAAA` record of your domain, each with an empty subname, and a policy that allows writing `TXT` records of your domain with any subname, which the Caddy community container needs to obtain certificates.
 4. Paste the token into the **New deSEC token** field below the warning in the AIO interface and click **Save deSEC token**. AIO checks the token with deSEC, stores it, and updates the DNS records right away.
+5. Restart the containers in the AIO interface, so that the Caddy community container uses the new token, too.
 
 ### How to get Nextcloud running using the ACME DNS-challenge?
 You can install AIO behind an external reverse proxy where is also documented how to get it running using the ACME DNS-challenge for getting a valid certificate for AIO. See the [reverse proxy documentation](./reverse-proxy.md). (Meant is the `Caddy with ACME DNS-challenge` section). Also see https://github.com/dani-garcia/vaultwarden/wiki/Running-a-private-vaultwarden-instance-with-Let%27s-Encrypt-certs#getting-a-custom-caddy-build for additional docs on this topic.

@@ -299,6 +299,23 @@ class ConfigurationManager
     }
 
     /**
+     * When AIO last checked whether deSEC still accepts the stored token (Unix timestamp).
+     */
+    public int $desecTokenCheckedAt {
+        get => (int) ($this->readDesecState()['token_checked_at'] ?? 0);
+        set { $this->writeDesecState('token_checked_at', $value); }
+    }
+
+    /**
+     * Whether the deSEC token changed since the containers were started. The Caddy
+     * community container only picks up the new token when it is recreated.
+     */
+    public bool $desecContainersRestartRecommended {
+        get => ($this->readDesecState()['containers_restart_recommended'] ?? false) === true;
+        set { $this->writeDesecState('containers_restart_recommended', $value); }
+    }
+
+    /**
      * Whether deSEC rejected the stored token. Only a hash of the rejected token is kept,
      * so replacing the token clears this without any further step.
      */

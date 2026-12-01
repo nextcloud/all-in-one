@@ -267,6 +267,12 @@
                 {% endif %}
 
                 {% if domain != "" %}
+                    {% if is_desec_domain %}
+                        {% include 'includes/desec-token-rejected-notice.twig' %}
+                        {% if desec_containers_restart_recommended and isAnyRunning %}
+                            <p>⚠️ AIO stored a new deSEC token. Please restart the containers (stop and start them below), so that the Caddy community container uses it to obtain and renew certificates.</p>
+                        {% endif %}
+                    {% endif %}
                     {% if isAnyRunning == true %}
                         {% if isApacheStarting != true %}
                             {% if hasBackupLocation %}
@@ -415,7 +421,6 @@
 
                         {% if is_desec_domain %}
                             <h2>deSEC account credentials</h2>
-                            {% include 'includes/desec-token-rejected-notice.twig' %}
                             {% if desec_password %}
                                 {# AIO created this account, so it generated and stored the password.
                                    Show it so the user can log in at desec.io if they ever need to. #}

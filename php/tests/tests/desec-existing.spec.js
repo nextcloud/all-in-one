@@ -61,14 +61,16 @@ test('deSEC existing-account login flow', async ({ page: setupPage }) => {
     { domain: null, subname: null, type: null, perm_write: false },
     { domain: `${slug}.dedyn.io`, subname: '', type: 'A', perm_write: true },
     { domain: `${slug}.dedyn.io`, subname: '', type: 'AAAA', perm_write: true },
+    { domain: `${slug}.dedyn.io`, subname: null, type: 'TXT', perm_write: true },
   ]);
 
   // The user's own password is never stored, so if deSEC rejects the token it cannot be
-  // renewed automatically. Simulate that together with a changed public IP: the IP update
-  // logs how to fix it, but only once, leaves the token untouched, and the AIO interface
-  // shows a warning.
+  // renewed automatically. The public IP stays the same, so no update is sent, but the daily
+  // token check notices the rejection: it logs how to fix it, but only once, leaves the token
+  // untouched, and the AIO interface shows a warning.
   await fetch(`${DESEC_MOCK_URL}/__control/invalidate-tokens`, { method: 'POST' });
-  await fetch(`${DESEC_MOCK_URL}/__control/clear-records`, { method: 'POST' });
+  // The mastercontainer's own updater may have run the daily check already; start afresh.
+  await execInMastercontainer(['rm', '-f', '/mnt/docker-aio-config/data/desec_state.json']);
   const updateIp = () => execInMastercontainer(['php', '/var/www/docker-aio/php/src/Cron/UpdateDesecIp.php']);
   const run = await updateIp();
   expect(run.exitCode, run.output).toBe(0);
@@ -80,7 +82,7 @@ test('deSEC existing-account login flow', async ({ page: setupPage }) => {
   const config = readMastercontainerConfig();
   expect(config.secrets.DESEC_TOKEN).toBe(tokens[0].token);
   expect(readDesecState().rejected_token_hash).toBeDefined();
-  expect(config.rejected_token_hash).toBeUndefined();
+  expect(config.desec_rejected_token_hash).toBeUndefined();
   await containersPage.reload();
   await expect(containersPage.getByText('deSEC rejects the token that AIO stored')).toBeVisible();
 
@@ -102,11 +104,28 @@ test('deSEC existing-account login flow', async ({ page: setupPage }) => {
     headers: { 'Content-Type': 'application/json', Authorization: `Token ${login.token}` },
     body: JSON.stringify({ name: 'Nextcloud AIO' }),
   })).json();
-  const updatesBefore = (await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json()).updates.length;
+  // A token that may not write the DNS records is not accepted either.
+  await fetch(`${DESEC_MOCK_URL}/api/v1/auth/tokens/${created.id}/policies/rrsets/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${login.token}` },
+    body: JSON.stringify({ domain: null, subname: null, type: null, perm_write: false }),
+  });
   await tokenInput.fill(created.token);
   await containersPage.getByRole('button', { name: 'Save deSEC token' }).click();
+  await expect(containersPage.locator('.toast.error').last()).toContainText('did not accept a DNS update', { timeout: 8 * 1000 });
+  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(tokens[0].token);
+
+  const writable = await (await fetch(`${DESEC_MOCK_URL}/api/v1/auth/tokens/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${login.token}` },
+    body: JSON.stringify({ name: 'AIO' }),
+  })).json();
+  const updatesBefore = (await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json()).updates.length;
+  await tokenInput.fill(writable.token);
+  await containersPage.getByRole('button', { name: 'Save deSEC token' }).click();
   await expect(containersPage.getByText('deSEC rejects the token that AIO stored')).toHaveCount(0, { timeout: 30 * 1000 });
-  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(created.token);
+  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(writable.token);
+  expect(readDesecState().containers_restart_recommended).toBe(true);
   const updatesAfter = (await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json()).updates;
   expect(updatesAfter).toHaveLength(updatesBefore + 1);
   expect(updatesAfter.at(-1).hostname).toBe(`${slug}.dedyn.io`);

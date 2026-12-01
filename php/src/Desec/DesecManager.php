@@ -453,8 +453,10 @@ class DesecManager {
     }
 
     /**
-     * Scopes a token to writing the apex A and AAAA records of one domain, which is all the
-     * dynamic-DNS update needs. deSEC requires a default policy (all fields null) before any
+     * Scopes a token to writing the apex A and AAAA records of one domain, which the
+     * dynamic-DNS update needs, and its TXT records, which the Caddy community container
+     * needs for the ACME DNS-01 challenge (_acme-challenge records of the domain and its
+     * subdomains). deSEC requires a default policy (all fields null) before any
      * specific one; making it deny-by-default turns the token into a restricted one that
      * cannot touch other records, other domains, or the account.
      *
@@ -465,6 +467,7 @@ class DesecManager {
             ['domain' => null,    'subname' => null, 'type' => null,   'perm_write' => false],
             ['domain' => $domain, 'subname' => '',   'type' => 'A',    'perm_write' => true],
             ['domain' => $domain, 'subname' => '',   'type' => 'AAAA', 'perm_write' => true],
+            ['domain' => $domain, 'subname' => null, 'type' => 'TXT',  'perm_write' => true],
         ];
 
         foreach ($policies as $policy) {
@@ -704,10 +707,6 @@ class DesecManager {
             return false;
         }
 
-        if ($code === 401) {
-            throw new \Exception('deSEC rejected the token. Please check that it was copied completely.');
-        }
-
         throw new \Exception('Unexpected response from deSEC while checking domain ownership (HTTP ' . $code . '): ' . $res->getBody()->getContents());
     }
 
@@ -749,8 +748,9 @@ class DesecManager {
     }
 
     /**
-     * Replaces the stored token with one the user created at desec.io, after checking that
-     * deSEC accepts it for the configured domain, and updates the DNS records right away.
+     * Replaces the stored token with one the user created at desec.io. The token is only
+     * stored when deSEC accepts a dynamic-DNS update with it, which also brings the DNS
+     * records up to date right away.
      *
      * @throws \Exception with a user-facing message when the token is not usable
      */
@@ -764,12 +764,31 @@ class DesecManager {
         if (!preg_match('/^[A-Za-z0-9._~+\/=-]{1,256}$/', $token)) {
             throw new \Exception('Please enter the token that deSEC showed when you created it.');
         }
-        if (!$this->ownsDomain($token, $domain)) {
-            throw new \Exception('The token belongs to a deSEC account that does not own ' . $domain . '.');
+
+        $myIps = $this->prepareIpUpdate($domain)['ips'] ?? null;
+        if ($myIps === null) {
+            throw new \Exception('Could not determine the public IP address of this server, so the token cannot be tested. Please try again later.');
+        }
+
+        try {
+            $res = $this->sendIpUpdate($domain, $myIps, $token);
+        } catch (\Exception $e) {
+            throw new \Exception('Could not reach deSEC: ' . $e->getMessage());
+        }
+        $status = trim($res->getBody()->getContents());
+
+        if ($res->getStatusCode() === 401) {
+            throw new \Exception('deSEC rejected the token. Please check that it was copied completely.');
+        }
+        if (!$this->isSuccessfulUpdate($res->getStatusCode(), $status)) {
+            throw new \Exception('deSEC did not accept a DNS update for ' . $domain . ' with this token (HTTP '
+                . $res->getStatusCode() . '). Please check that the token belongs to the deSEC account that owns the domain '
+                . 'and that it may write the A, AAAA and TXT records of the domain.');
         }
 
         $this->configurationManager->desecToken = $token;
-        $this->updateIpIfDesecDomain();
+        $this->configurationManager->desecContainersRestartRecommended = true;
+        $this->recordIpUpdate($domain, $myIps, $status);
     }
 
     /**
@@ -781,16 +800,11 @@ class DesecManager {
      * We therefore look up the current public addresses via deSEC's check-IP services
      * and compare them to the domain's A/AAAA records.
      *
-     * Both address families are sent together in one request, each with its current
-     * address. A family whose address could not be determined is sent empty, which
-     * removes the record, if AIO itself published it earlier (e.g. the host lost IPv6).
-     * Otherwise it is sent as 'preserve', so a record that AIO never published (e.g. a
-     * manually added AAAA record while the container has no IPv6 connectivity) is kept.
-     *
      * Does nothing when the configured domain is not a deSEC-managed dedyn.io domain.
      *
      * When deSEC rejects the stored token, it is renewed if possible (see renewToken()) and
-     * the update is retried.
+     * the update is retried. Since the Caddy community container relies on the token for its
+     * certificates, the token is also checked once a day while no update is needed.
      */
     public function updateIpIfDesecDomain(): void {
         if (!$this->configurationManager->isDesecDomain()) {
@@ -799,14 +813,62 @@ class DesecManager {
 
         $domain = $this->configurationManager->domain;
 
+        $update = $this->prepareIpUpdate($domain);
+        if ($update === null) {
+            error_log('Could not determine the public IP address, skipping the deSEC DNS update for ' . $domain);
+            return;
+        }
+
+        if (!$update['needed']) {
+            $this->checkTokenDaily($domain);
+            return;
+        }
+
+        $myIps = $update['ips'];
+        try {
+            $res = $this->sendIpUpdate($domain, $myIps, $this->configurationManager->desecToken);
+            if ($res->getStatusCode() === 401 && $this->renewToken($domain)) {
+                $res = $this->sendIpUpdate($domain, $myIps, $this->configurationManager->desecToken);
+            }
+            $status = trim($res->getBody()->getContents());
+        } catch (\Exception $e) {
+            error_log('Could not update deSEC DNS record for ' . $domain . ': ' . $e->getMessage());
+            return;
+        }
+
+        if ($res->getStatusCode() === 401) {
+            $this->reportRejectedToken($domain);
+            return;
+        }
+
+        if (!$this->isSuccessfulUpdate($res->getStatusCode(), $status)) {
+            error_log('deSEC IP update for ' . $domain . ' returned unexpected response (HTTP ' . $res->getStatusCode() . '): ' . $status);
+            return;
+        }
+
+        $this->recordIpUpdate($domain, $myIps, $status);
+    }
+
+    /**
+     * Determines what a dynamic-DNS update would send and whether DNS is out of date.
+     *
+     * Both address families are sent together in one request, each with its current
+     * address. A family whose address could not be determined is sent empty, which
+     * removes the record, if AIO itself published it earlier (e.g. the host lost IPv6).
+     * Otherwise it is sent as 'preserve', so a record that AIO never published (e.g. a
+     * manually added AAAA record while the container has no IPv6 connectivity) is kept.
+     *
+     * @return array{ips: array{ipv4: string, ipv6: string}, needed: bool}|null null when no
+     *         public address could be determined
+     */
+    private function prepareIpUpdate(string $domain): ?array {
         $currentIps = [
             'ipv4' => $this->getPublicIp($this->configurationManager->desecCheckIpv4Url, 'v4'),
             'ipv6' => $this->getPublicIp($this->configurationManager->desecCheckIpv6Url, 'v6'),
         ];
 
         if ($currentIps['ipv4'] === null && $currentIps['ipv6'] === null) {
-            error_log('Could not determine the public IP address, skipping the deSEC DNS update for ' . $domain);
-            return;
+            return null;
         }
 
         $publishedFamilies = $this->configurationManager->desecPublishedIpFamilies;
@@ -823,34 +885,23 @@ class DesecManager {
             }
         }
 
-        if (!$needsUpdate) {
-            return;
-        }
+        return ['ips' => $myIps, 'needed' => $needsUpdate];
+    }
 
-        try {
-            $res = $this->sendIpUpdate($domain, $myIps);
-            if ($res->getStatusCode() === 401 && $this->renewToken($domain)) {
-                $res = $this->sendIpUpdate($domain, $myIps);
-            }
-            $status = trim($res->getBody()->getContents());
-        } catch (\Exception $e) {
-            error_log('Could not update deSEC DNS record for ' . $domain . ': ' . $e->getMessage());
-            return;
-        }
+    private function isSuccessfulUpdate(int $code, string $status): bool {
+        return $code === 200 && (str_starts_with($status, 'good') || str_starts_with($status, 'nochg'));
+    }
 
-        if ($res->getStatusCode() === 401) {
-            $this->reportRejectedToken($domain);
-            return;
-        }
-
-        if ($res->getStatusCode() !== 200 || (!str_starts_with($status, 'good') && !str_starts_with($status, 'nochg'))) {
-            error_log('deSEC IP update for ' . $domain . ' returned unexpected response (HTTP ' . $res->getStatusCode() . '): ' . $status);
-            return;
-        }
-
+    /**
+     * Logs a successful dynamic-DNS update and remembers which records AIO published.
+     *
+     * @param array{ipv4: string, ipv6: string} $myIps
+     */
+    private function recordIpUpdate(string $domain, array $myIps, string $status): void {
         error_log('deSEC IP update for ' . $domain . ' (IPv4: ' . ($myIps['ipv4'] === '' ? 'removed' : $myIps['ipv4'])
             . ', IPv6: ' . ($myIps['ipv6'] === '' ? 'removed' : $myIps['ipv6']) . '): ' . $status);
 
+        $publishedFamilies = $this->configurationManager->desecPublishedIpFamilies;
         foreach ($myIps as $family => $sent) {
             if ($sent === '') {
                 $publishedFamilies = array_diff($publishedFamilies, [$family]);
@@ -859,6 +910,30 @@ class DesecManager {
             }
         }
         $this->configurationManager->desecPublishedIpFamilies = array_values(array_unique($publishedFamilies));
+    }
+
+    /**
+     * Checks once a day whether deSEC still accepts the stored token, with a read-only
+     * request, and renews or reports it like a rejected update would.
+     */
+    private function checkTokenDaily(string $domain): void {
+        if (time() - $this->configurationManager->desecTokenCheckedAt < self::RENEWAL_INTERVAL) {
+            return;
+        }
+        $this->configurationManager->desecTokenCheckedAt = time();
+
+        try {
+            $res = $this->guzzleClient->get($this->configurationManager->desecApiBase . '/domains/' . $domain . '/', [
+                'headers' => ['Authorization' => 'Token ' . $this->configurationManager->desecToken],
+            ]);
+        } catch (TransferException $e) {
+            error_log('Could not check the deSEC token for ' . $domain . ': ' . $e->getMessage());
+            return;
+        }
+
+        if ($res->getStatusCode() === 401 && !$this->renewToken($domain)) {
+            $this->reportRejectedToken($domain);
+        }
     }
 
     /**
@@ -939,15 +1014,15 @@ class DesecManager {
     }
 
     /**
-     * Sends one dynamic-DNS update request with the stored token.
+     * Sends one dynamic-DNS update request.
      *
      * @param array{ipv4: string, ipv6: string} $myIps
      * @throws \Exception on network failure
      */
-    private function sendIpUpdate(string $domain, array $myIps): ResponseInterface {
+    private function sendIpUpdate(string $domain, array $myIps, string $token): ResponseInterface {
         return $this->guzzleClient->get($this->configurationManager->desecUpdateUrl, [
             'query'   => ['hostname' => $domain, 'myipv4' => $myIps['ipv4'], 'myipv6' => $myIps['ipv6']],
-            'headers' => ['Authorization' => 'Token ' . $this->configurationManager->desecToken],
+            'headers' => ['Authorization' => 'Token ' . $token],
         ]);
     }
 
@@ -984,6 +1059,7 @@ class DesecManager {
         }
 
         $this->configurationManager->desecToken = $token;
+        $this->configurationManager->desecContainersRestartRecommended = true;
         $this->deleteOtherAioTokens($loginToken, $tokenId);
         $this->logout($loginToken);
         error_log('deSEC rejected the stored token for ' . $domain . '; replaced it with a new API token.');

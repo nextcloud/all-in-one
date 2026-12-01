@@ -108,11 +108,13 @@ test('deSEC register -> verify -> domain flow', async ({ page: setupPage }) => {
   expect(tokens.map((t) => t.kind)).toEqual(['api']);
   expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(tokens[0].token);
   // ... and that token is scoped to what the dynDNS update needs: the apex A and AAAA
-  //     records of the registered domain, nothing else (deny-by-default policy first).
+  //     records of the registered domain plus the TXT records Caddy needs for the ACME
+  //     DNS-01 challenge, nothing else (deny-by-default policy first).
   const dynDnsPolicies = [
     { domain: null, subname: null, type: null, perm_write: false },
     { domain: `${slug}.dedyn.io`, subname: '', type: 'A', perm_write: true },
     { domain: `${slug}.dedyn.io`, subname: '', type: 'AAAA', perm_write: true },
+    { domain: `${slug}.dedyn.io`, subname: null, type: 'TXT', perm_write: true },
   ];
   expect(tokens[0].policies).toEqual(dynDnsPolicies);
 
@@ -132,6 +134,8 @@ test('deSEC register -> verify -> domain flow', async ({ page: setupPage }) => {
   expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(renewed[0].token);
   expect(readDesecState().token_renewal_attempted_at).toBeGreaterThan(0);
   expect(readDesecState().rejected_token_hash).toBeUndefined();
+  // Caddy still holds the old token, so the interface recommends restarting the containers.
+  expect(readDesecState().containers_restart_recommended).toBe(true);
   mockState = await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json();
   expect(mockState.updates.filter((u) => u.hostname === `${slug}.dedyn.io`)).toHaveLength(2);
 });
