@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { DESEC_MOCK_URL, execInMastercontainer, logInToContainersPage, readMastercontainerConfig } from './helpers.js';
+import { DESEC_MOCK_URL, execInMastercontainer, logInToContainersPage, readDesecState, readMastercontainerConfig } from './helpers.js';
 
 // Exercises the deSEC "I already have a verified account" login path: supplying a valid
 // password logs straight in and registers the domain in one step (no email-verification
@@ -77,7 +77,10 @@ test('deSEC existing-account login flow', async ({ page: setupPage }) => {
   expect(rerun.exitCode, rerun.output).toBe(0);
   expect(rerun.output).not.toContain('deSEC rejected the stored token');
   expect((await tokensOf(email)).filter((t) => t.valid)).toHaveLength(0);
-  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(tokens[0].token);
+  const config = readMastercontainerConfig();
+  expect(config.secrets.DESEC_TOKEN).toBe(tokens[0].token);
+  expect(readDesecState().rejected_token_hash).toBeDefined();
+  expect(config.rejected_token_hash).toBeUndefined();
   await containersPage.reload();
   await expect(containersPage.getByText('deSEC rejects the token that AIO stored')).toBeVisible();
 });

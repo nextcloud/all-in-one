@@ -16,6 +16,10 @@ export function readMastercontainerConfig() {
   return JSON.parse(readFileSync('/mnt/docker-aio-config/data/configuration.json', 'utf8'));
 }
 
+export function readDesecState() {
+  return JSON.parse(readFileSync('/mnt/docker-aio-config/data/desec_state.json', 'utf8'));
+}
+
 function dockerRequest(method, path, body) {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? undefined : JSON.stringify(body);

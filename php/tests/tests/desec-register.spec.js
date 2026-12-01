@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { DESEC_MOCK_URL, execInMastercontainer, logInToContainersPage, readMastercontainerConfig } from './helpers.js';
+import { DESEC_MOCK_URL, execInMastercontainer, logInToContainersPage, readDesecState, readMastercontainerConfig } from './helpers.js';
 
 // Drives the real AIO interface through the full deSEC "register a free domain" flow
 // against the local mock (php/tests/desec-mock.mjs). The mastercontainer's
@@ -129,9 +129,9 @@ test('deSEC register -> verify -> domain flow', async ({ page: setupPage }) => {
   expect(renewed.map((t) => [t.kind, t.valid])).toEqual([['api', true]]);
   expect(renewed[0].token).not.toBe(tokens[0].token);
   expect(renewed[0].policies).toEqual(dynDnsPolicies);
-  const config = readMastercontainerConfig();
-  expect(config.secrets.DESEC_TOKEN).toBe(renewed[0].token);
-  expect(config.desec_rejected_token_hash).toBeUndefined();
+  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(renewed[0].token);
+  expect(readDesecState().token_renewal_attempted_at).toBeGreaterThan(0);
+  expect(readDesecState().rejected_token_hash).toBeUndefined();
   mockState = await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json();
   expect(mockState.updates.filter((u) => u.hostname === `${slug}.dedyn.io`)).toHaveLength(2);
 });
