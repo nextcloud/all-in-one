@@ -83,4 +83,31 @@ test('deSEC existing-account login flow', async ({ page: setupPage }) => {
   expect(config.rejected_token_hash).toBeUndefined();
   await containersPage.reload();
   await expect(containersPage.getByText('deSEC rejects the token that AIO stored')).toBeVisible();
+
+  // The user replaces the token from the AIO interface. A token that deSEC rejects is not
+  // stored; a valid one is, which clears the warning and updates the DNS records right away.
+  const tokenInput = containersPage.getByLabel('New deSEC token');
+  await tokenInput.fill('not-a-valid-token');
+  await containersPage.getByRole('button', { name: 'Save deSEC token' }).click();
+  await expect(containersPage.locator('.toast.error')).toContainText('deSEC rejected the token', { timeout: 8 * 1000 });
+  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(tokens[0].token);
+
+  const login = await (await fetch(`${DESEC_MOCK_URL}/api/v1/auth/login/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  })).json();
+  const created = await (await fetch(`${DESEC_MOCK_URL}/api/v1/auth/tokens/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${login.token}` },
+    body: JSON.stringify({ name: 'Nextcloud AIO' }),
+  })).json();
+  const updatesBefore = (await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json()).updates.length;
+  await tokenInput.fill(created.token);
+  await containersPage.getByRole('button', { name: 'Save deSEC token' }).click();
+  await expect(containersPage.getByText('deSEC rejects the token that AIO stored')).toHaveCount(0, { timeout: 30 * 1000 });
+  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(created.token);
+  const updatesAfter = (await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json()).updates;
+  expect(updatesAfter).toHaveLength(updatesBefore + 1);
+  expect(updatesAfter.at(-1).hostname).toBe(`${slug}.dedyn.io`);
 });

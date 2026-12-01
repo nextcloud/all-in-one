@@ -704,6 +704,10 @@ class DesecManager {
             return false;
         }
 
+        if ($code === 401) {
+            throw new \Exception('deSEC rejected the token. Please check that it was copied completely.');
+        }
+
         throw new \Exception('Unexpected response from deSEC while checking domain ownership (HTTP ' . $code . '): ' . $res->getBody()->getContents());
     }
 
@@ -742,6 +746,30 @@ class DesecManager {
         $this->configurationManager->desecPassword = $password;
         $this->configurationManager->desecEmail    = $email;
         $this->configurationManager->commitTransaction();
+    }
+
+    /**
+     * Replaces the stored token with one the user created at desec.io, after checking that
+     * deSEC accepts it for the configured domain, and updates the DNS records right away.
+     *
+     * @throws \Exception with a user-facing message when the token is not usable
+     */
+    public function replaceToken(string $token): void {
+        if (!$this->configurationManager->isDesecDomain()) {
+            throw new \Exception('The configured domain is not managed via deSEC.');
+        }
+
+        $token  = trim($token);
+        $domain = $this->configurationManager->domain;
+        if (!preg_match('/^[A-Za-z0-9._~+\/=-]{1,256}$/', $token)) {
+            throw new \Exception('Please enter the token that deSEC showed when you created it.');
+        }
+        if (!$this->ownsDomain($token, $domain)) {
+            throw new \Exception('The token belongs to a deSEC account that does not own ' . $domain . '.');
+        }
+
+        $this->configurationManager->desecToken = $token;
+        $this->updateIpIfDesecDomain();
     }
 
     /**

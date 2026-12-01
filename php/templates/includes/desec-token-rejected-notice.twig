@@ -1,3 +1,9 @@
 {% if desec_token_rejected %}
-    <p>⚠️ deSEC rejects the token that AIO stored for <strong>{{ domain }}</strong>, so the DNS records of your domain are not updated when your public IP address changes. {% if desec_password %}AIO tries to renew the token once a day. If this message does not disappear, {% endif %}please follow <a target="_blank" href="https://github.com/nextcloud/all-in-one#how-to-replace-a-rejected-desec-token">this guide</a> to replace the token.</p>
+    <p>⚠️ deSEC rejects the token that AIO stored for <strong>{{ domain }}</strong>, so the DNS records of your domain are not updated when your public IP address changes. {% if desec_password %}AIO tries to renew the token once a day. If this message does not disappear, {% endif %}please create a new token as described in <a target="_blank" href="https://github.com/nextcloud/all-in-one#how-to-replace-a-rejected-desec-token">this guide</a> and enter it below.</p>
+    <form method="POST" action="api/desec/token" class="xhr">
+        <input type="hidden" name="{{csrf.keys.name}}" value="{{csrf.name}}">
+        <input type="hidden" name="{{csrf.keys.value}}" value="{{csrf.value}}">
+        <label for="desec_token">New deSEC token</label> <input type="password" id="desec_token" name="desec_token" autocomplete="off" required>
+        <input type="submit" value="Save deSEC token">
+    </form>
 {% endif %}

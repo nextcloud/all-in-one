@@ -440,9 +440,7 @@ To replace the token:
 1. Log in at https://desec.io with the email address that AIO shows in the deSEC section of its interface. If AIO created the account, it also shows the password there.
 2. Open the token management, create a new token, e.g. named `Nextcloud AIO`, and copy its secret value. deSEC shows it only once.
 3. Optionally, restrict the token to what AIO needs: add a default policy without write permission, and two policies that allow writing the `A` and the `AAAA` record of your domain, each with an empty subname.
-4. Open the AIO configuration with `sudo docker run -it --rm --volume nextcloud_aio_mastercontainer:/mnt/docker-aio-config:rw alpine sh -c "apk add --no-cache nano && nano /mnt/docker-aio-config/data/configuration.json"`.
-5. In the `secrets` section, replace the value of `DESEC_TOKEN` with the new token, then save and exit with `Ctrl + O`, `Enter`, `Ctrl + X`.
-6. Reload the AIO interface. The warning disappears once the new token is stored. From then on, AIO updates the DNS records again whenever your public IP address changes.
+4. Paste the token into the **New deSEC token** field below the warning in the AIO interface and click **Save deSEC token**. AIO checks the token with deSEC, stores it, and updates the DNS records right away.
 
 ### How to get Nextcloud running using the ACME DNS-challenge?
 You can install AIO behind an external reverse proxy where is also documented how to get it running using the ACME DNS-challenge for getting a valid certificate for AIO. See the [reverse proxy documentation](./reverse-proxy.md). (Meant is the `Caddy with ACME DNS-challenge` section). Also see https://github.com/dani-garcia/vaultwarden/wiki/Running-a-private-vaultwarden-instance-with-Let%27s-Encrypt-certs#getting-a-custom-caddy-build for additional docs on this topic.
