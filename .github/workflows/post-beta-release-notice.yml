@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Only print which issues and pull requests would get the comment'
+        description: 'Only print which issues, pull requests and discussions would get the comment'
         type: boolean
         default: true
 
@@ -12,6 +12,7 @@ permissions:
   contents: read
   issues: write
   pull-requests: write
+  discussions: write
 
 jobs:
   post-notice:
