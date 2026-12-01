@@ -190,6 +190,7 @@ $app->get('/containers', function (Request $request, Response $response, array $
         'desec_email' => $configurationManager->desecEmail,
         'desec_password' => $configurationManager->desecPassword,
         'is_desec_domain' => $configurationManager->isDesecDomain(),
+        'desec_token_rejected' => $configurationManager->isDesecTokenRejected(),
         'desec_account_registered' => $configurationManager->isDesecAccountRegistered(),
         'desec_awaiting_verification' => $configurationManager->isDesecAwaitingVerification(),
     // Do not cache the page as it shows credentials

@@ -415,6 +415,7 @@
 
                         {% if is_desec_domain %}
                             <h2>deSEC account credentials</h2>
+                            {% include 'includes/desec-token-rejected-notice.twig' %}
                             {% if desec_password %}
                                 {# AIO created this account, so it generated and stored the password.
                                    Show it so the user can log in at desec.io if they ever need to. #}

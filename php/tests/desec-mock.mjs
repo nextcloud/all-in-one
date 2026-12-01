@@ -15,6 +15,7 @@
 // Routes:
 //   POST /api/v1/auth/                      -> 202 (account requested; verify email) | 400 (requested domain unavailable)
 //   POST /api/v1/auth/login/                -> 403 until verified, then 200 + {token} (a login token)
+//   GET  /api/v1/auth/tokens/               -> 200 + [{id, name, ...}] (needs a token with perm_manage_tokens)
 //   POST /api/v1/auth/tokens/               -> 201 + {token} (an API token; needs a token with perm_manage_tokens)
 //   POST /api/v1/auth/tokens/{id}/policies/rrsets/ -> 201 (scoping policy; default policy must come first)
 //   DELETE /api/v1/auth/tokens/{id}/        -> 204
@@ -44,7 +45,7 @@ const port = Number(process.argv[2] ?? process.env.DESEC_MOCK_PORT ?? 8090)
 const state = {
   accounts: new Map(), // email -> { password, pendingDomain } (pendingDomain: requested at signup, created on verify)
   domains: new Map(),  // fully-qualified domain name -> owner email (mirrors deSEC: a name is globally unique)
-  tokens: new Map(),   // token secret -> { id, email, kind: 'login' | 'api', valid, policies: [] }
+  tokens: new Map(),   // token secret -> { id, email, kind: 'login' | 'api', name, valid, policies: [] }
   verified: false,     // simulates whether the (most recent) account's email was verified
   records: new Map(),  // hostname -> { ipv4, ipv6 } as set via the dyndns update endpoint
   updates: [],         // query parameters of every dyndns update request, in order
@@ -68,10 +69,10 @@ function tokenFromRequest(req) {
   return token && token.valid ? { secret, ...token } : undefined
 }
 
-function issueToken(email, kind) {
+function issueToken(email, kind, name = '') {
   const secret = `mock-${kind}-${randomBytes(12).toString('hex')}`
   const id = randomBytes(16).toString('hex')
-  state.tokens.set(secret, { id, email, kind, valid: true, policies: [] })
+  state.tokens.set(secret, { id, email, kind, name, valid: true, policies: [] })
   return { secret, id }
 }
 
@@ -161,7 +162,7 @@ const server = createServer(async (req, res) => {
     return send(res, 200, {
       accounts: [...state.accounts.keys()],
       domains: Object.fromEntries(state.domains),
-      tokens: [...state.tokens.entries()].map(([secret, t]) => ({ token: secret, email: t.email, kind: t.kind, valid: t.valid, policies: t.policies })),
+      tokens: [...state.tokens.entries()].map(([secret, t]) => ({ token: secret, email: t.email, kind: t.kind, name: t.name, valid: t.valid, policies: t.policies })),
       updates: state.updates,
     })
   }
@@ -237,6 +238,16 @@ const server = createServer(async (req, res) => {
     })
   }
 
+  // --- Token listing: requires perm_manage_tokens. Secrets are never listed. ---
+  if (method === 'GET' && path === '/api/v1/auth/tokens/') {
+    const caller = tokenFromRequest(req)
+    if (!caller) return send(res, 401, { detail: 'Invalid token.' })
+    if (caller.kind !== 'login') return send(res, 403, { detail: 'You do not have permission to perform this action.' })
+    return send(res, 200, [...state.tokens.values()]
+      .filter((t) => t.email === caller.email)
+      .map((t) => ({ id: t.id, name: t.name, created: '2024-01-01T00:00:00.000000Z' })))
+  }
+
   // --- Token creation: requires perm_manage_tokens (only login tokens have it here). ---
   // --- The new token gets deSEC's defaults: no expiry, no account-level permissions. ---
   if (method === 'POST' && path === '/api/v1/auth/tokens/') {
@@ -244,7 +255,7 @@ const server = createServer(async (req, res) => {
     if (!caller) return send(res, 401, { detail: 'Invalid token.' })
     if (caller.kind !== 'login') return send(res, 403, { detail: 'You do not have permission to perform this action.' })
     const body = await readBody(req)
-    const { secret, id } = issueToken(caller.email, 'api')
+    const { secret, id } = issueToken(caller.email, 'api', body.name ?? '')
     return send(res, 201, {
       token: secret,
       id,

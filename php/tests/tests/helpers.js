@@ -34,10 +34,11 @@ function dockerRequest(method, path, body) {
 
 // Runs a command inside the mastercontainer via the Docker Engine API (the runner has the
 // docker socket mounted) and waits for it to finish. Used to trigger the periodic deSEC IP
-// update on demand instead of waiting for its 10-minute interval.
+// update on demand instead of waiting for its 10-minute interval. Runs as www-data, like the
+// mastercontainer's own services.
 export async function execInMastercontainer(cmd) {
   const created = await dockerRequest('POST', '/containers/nextcloud-aio-mastercontainer/exec', {
-    Cmd: cmd, AttachStdout: true, AttachStderr: true,
+    Cmd: cmd, User: 'www-data', AttachStdout: true, AttachStderr: true,
   });
   if (created.status !== 201) throw new Error(`docker exec create failed: HTTP ${created.status} ${created.body}`);
   const { Id } = JSON.parse(created.body);

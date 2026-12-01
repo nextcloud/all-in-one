@@ -64,13 +64,20 @@ test('deSEC existing-account login flow', async ({ page: setupPage }) => {
   ]);
 
   // The user's own password is never stored, so if deSEC rejects the token it cannot be
-  // renewed automatically: once the public IP changed, the IP update logs how to fix it and
-  // leaves the config untouched.
+  // renewed automatically. Simulate that together with a changed public IP: the IP update
+  // logs how to fix it, but only once, leaves the token untouched, and the AIO interface
+  // shows a warning.
   await fetch(`${DESEC_MOCK_URL}/__control/invalidate-tokens`, { method: 'POST' });
   await fetch(`${DESEC_MOCK_URL}/__control/clear-records`, { method: 'POST' });
-  const run = await execInMastercontainer(['php', '/var/www/docker-aio/php/src/Cron/UpdateDesecIp.php']);
+  const updateIp = () => execInMastercontainer(['php', '/var/www/docker-aio/php/src/Cron/UpdateDesecIp.php']);
+  const run = await updateIp();
   expect(run.exitCode, run.output).toBe(0);
-  expect(run.output).toContain('cannot be renewed automatically');
+  expect(run.output).toContain('AIO cannot renew it');
+  const rerun = await updateIp();
+  expect(rerun.exitCode, rerun.output).toBe(0);
+  expect(rerun.output).not.toContain('deSEC rejected the stored token');
   expect((await tokensOf(email)).filter((t) => t.valid)).toHaveLength(0);
   expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(tokens[0].token);
+  await containersPage.reload();
+  await expect(containersPage.getByText('deSEC rejects the token that AIO stored')).toBeVisible();
 });

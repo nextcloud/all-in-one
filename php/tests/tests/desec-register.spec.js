@@ -119,14 +119,19 @@ test('deSEC register -> verify -> domain flow', async ({ page: setupPage }) => {
   // 8) Token renewal: an instance set up before the exchange existed still holds a login token
   //    that eventually expires. Simulate deSEC rejecting the stored token and the public IP
   //    changing, then run the periodic IP update: for an AIO-created account the stored
-  //    password allows logging in again, and the rejected token is replaced with a fresh API token.
+  //    password allows logging in again, the rejected token is replaced with a fresh API
+  //    token, the outdated AIO token is deleted, and the update is retried with the new token.
   await fetch(`${DESEC_MOCK_URL}/__control/invalidate-tokens`, { method: 'POST' });
   await fetch(`${DESEC_MOCK_URL}/__control/clear-records`, { method: 'POST' });
   const run = await execInMastercontainer(['php', '/var/www/docker-aio/php/src/Cron/UpdateDesecIp.php']);
   expect(run.exitCode, run.output).toBe(0);
-  const renewed = (await tokensOf(email)).filter((t) => t.valid);
-  expect(renewed.map((t) => t.kind)).toEqual(['api']);
+  const renewed = await tokensOf(email);
+  expect(renewed.map((t) => [t.kind, t.valid])).toEqual([['api', true]]);
   expect(renewed[0].token).not.toBe(tokens[0].token);
   expect(renewed[0].policies).toEqual(dynDnsPolicies);
-  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(renewed[0].token);
+  const config = readMastercontainerConfig();
+  expect(config.secrets.DESEC_TOKEN).toBe(renewed[0].token);
+  expect(config.desec_rejected_token_hash).toBeUndefined();
+  mockState = await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json();
+  expect(mockState.updates.filter((u) => u.hostname === `${slug}.dedyn.io`)).toHaveLength(2);
 });

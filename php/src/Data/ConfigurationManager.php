@@ -290,6 +290,26 @@ class ConfigurationManager
         }
     }
 
+    /**
+     * When AIO last tried to renew a deSEC token that deSEC rejected (Unix timestamp).
+     */
+    public int $desecTokenRenewalAttemptedAt {
+        get => (int) $this->get('desec_token_renewal_attempted_at', 0);
+        set { $this->set('desec_token_renewal_attempted_at', $value); }
+    }
+
+    /**
+     * Whether deSEC rejected the stored token. Only a hash of the rejected token is kept,
+     * so replacing the token clears this without any further step.
+     */
+    public function isDesecTokenRejected(): bool {
+        return $this->desecToken !== '' && $this->get('desec_rejected_token_hash', '') === hash('sha256', $this->desecToken);
+    }
+
+    public function markDesecTokenRejected(): void {
+        $this->set('desec_rejected_token_hash', hash('sha256', $this->desecToken));
+    }
+
     public string $desecPassword {
         get {
             $secrets = $this->get('secrets', []);
