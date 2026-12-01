@@ -434,7 +434,7 @@ After successful registration:
 - The mastercontainer keeps the DNS record up to date automatically when your public IP changes.
 
 ### How to replace a rejected deSEC token?
-To keep the DNS records of your `*.dedyn.io` domain up to date, AIO stores a deSEC API token. If deSEC rejects that token, the AIO interface shows a warning and the DNS records are no longer updated when your public IP address changes. If AIO created the deSEC account for you, it renews the token automatically once a day, so you only need the steps below if the warning does not disappear. If you registered the domain with your own, existing deSEC account, AIO cannot renew the token, because it never stores your password. This mostly affects instances that were set up before AIO switched to long-lived tokens: those still hold a login token, which expires after 7 days.
+To keep the DNS records of your `*.dedyn.io` domain up to date, AIO stores a deSEC API token. If deSEC rejects that token, the AIO interface shows a warning and the DNS records are no longer updated when your public IP address changes. If AIO created the deSEC account for you, it checks the token once a day and replaces it automatically if deSEC rejects it, so you only need the steps below if the warning does not disappear. If you registered the domain with your own, existing deSEC account, AIO cannot replace the token itself, because it never stores your password. This mostly affects instances that were set up before AIO switched to long-lived tokens: those still hold a login token, which expires after 7 days.
 
 To replace the token:
 1. Log in at https://desec.io with the email address that AIO shows in the deSEC section of its interface. If AIO created the account, it also shows the password there.
