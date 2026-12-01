@@ -71,6 +71,7 @@ done <<< "$ITEMS"
 # bodies of its comments.
 for NUMBER in $(echo "$DISCUSSIONS" | tr ' ' '\n' | sort -nu); do
     ITEM="discussion #$NUMBER (https://github.com/$REPO/discussions/$NUMBER)"
+    # shellcheck disable=SC2016 # $owner, $name, $number and $endCursor are GraphQL variables, not shell variables.
     DISCUSSION="$(gh api graphql --paginate -f owner="${REPO%/*}" -f name="${REPO#*/}" -F number="$NUMBER" -f query='
         query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
             repository(owner: $owner, name: $name) {
@@ -88,6 +89,7 @@ for NUMBER in $(echo "$DISCUSSIONS" | tr ' ' '\n' | sort -nu); do
     elif [ "${DRY_RUN:-}" = 1 ]; then
         echo "Would comment on: $ITEM"
     else
+        # shellcheck disable=SC2016 # $id and $body are GraphQL variables, not shell variables.
         gh api graphql --silent -f id="$(head -n 1 <<< "$DISCUSSION")" -f body="$BODY" -f query='
             mutation($id: ID!, $body: String!) {
                 addDiscussionComment(input: {discussionId: $id, body: $body}) { clientMutationId }
