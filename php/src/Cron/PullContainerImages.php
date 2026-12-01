@@ -19,6 +19,6 @@ $dockerController = $container->get(\AIO\Controller\DockerController::class);
 // Pull all containers
 $failures = $dockerController->PullAllContainerImages();
 if ($failures !== []) {
-    echo implode(PHP_EOL, $failures) . PHP_EOL;
+    fwrite(STDOUT, implode(PHP_EOL, $failures) . PHP_EOL);
     exit(1);
 }
