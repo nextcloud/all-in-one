@@ -584,16 +584,6 @@ readonly class DockerActionManager {
             }
         }
 
-        // Check if registry is reachable in order to make sure that we do not try to pull an image if it is down
-        // and try to mitigate issues that are arising due to that
-        if ($pullImage) {
-            if (!$this->isRegistryReachable($container)) {
-                $message = 'Could not pull image ' . $this->BuildImageName($container) . ': registry does not seem to be reachable.';
-                error_log($message);
-                return $message;
-            }
-        }
-
         // Do not continue if $pullImage is false
         if (!$pullImage) {
             return null;
@@ -657,7 +647,7 @@ readonly class DockerActionManager {
                     if (is_string($dockerError['message'] ?? null)) {
                         $errorDetails = $dockerError['message'];
                     } elseif ($body !== '') {
-                        $errorDetails = $body;
+                        $errorDetails = mb_substr($body, 0, 500);
                     }
                 }
                 $message = "Could not pull image " . $imageName . " (attempt $attempt/$maxRetries): " . $errorDetails;

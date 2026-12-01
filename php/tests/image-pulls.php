@@ -21,10 +21,14 @@ use Psr\Http\Message\ResponseInterface;
 require __DIR__ . '/../vendor/autoload.php';
 
 final readonly class TestImagePulls extends DockerActionManager {
-    public function __construct(private Closure $respond, private bool $reachable = true, private int $databaseExitCode = 0) {}
+    public function __construct(private Closure $respond, private int $databaseExitCode = 0) {
+        $services = DependencyInjection::GetContainer();
+        parent::__construct($services->get(ConfigurationManager::class), $services->get(ContainerDefinitionFetcher::class),
+            $services->get(\AIO\Docker\DockerHubManager::class), $services->get(\AIO\Docker\GitHubContainerRegistryManager::class));
+    }
 
     public function isRegistryReachable(Container $container): bool {
-        return $this->reachable;
+        return false; // Docker can still pull through a mirror.
     }
 
     public function GetCurrentChannel(): string {
@@ -71,15 +75,17 @@ $respond = static function (string $method, string $url) use ($failedImage, &$at
 $docker = new TestImagePulls($respond);
 $controller = new DockerController($docker, $definitions, $services->get(ConfigurationManager::class), $services->get(DesecManager::class));
 $errors = $controller->PullAllContainerImages();
-check(is_array($errors) && array_keys($errors) === [$redis->identifier], 'Report only the image that failed with a local fallback.');
-check(str_contains($errors[$redis->identifier], $failedImage) && str_contains($errors[$redis->identifier], 'layer download failed'), 'Report the image and the Docker error.');
+check(array_keys($errors) === [$redis->identifier], 'Report only the image that failed with a local fallback.');
+check(str_contains($errors[$redis->identifier], $failedImage), 'Report the image name.');
+check(str_contains($errors[$redis->identifier], 'layer download failed'), 'Report the Docker error.');
 check($attempts[$failedImage] === 3, 'Exhaust the retries before reporting a failure.');
 $apache = $definitions->GetContainerById('nextcloud-aio-apache');
 check(isset($attempts[$apache->containerName . ':test']), 'Continue pulling the other images.');
 
 $attempts = [];
 $failFor = 1;
-check($controller->PullAllContainerImages() === [] && $attempts[$failedImage] === 2, 'A successful retry clears the failure.');
+check($controller->PullAllContainerImages() === [], 'Clear failures after a successful retry.');
+check($attempts[$failedImage] === 2, 'A successful retry clears the failure.');
 
 $cached = false;
 $failFor = 3;
@@ -93,7 +99,8 @@ try {
 check(str_contains($fatalMessage, 'layer download failed'), 'Preserve the fatal Docker error when no local image is available.');
 $attempts = [];
 $errors = $controller->PullAllContainerImages();
-check(isset($errors[$redis->identifier], $attempts[$apache->containerName . ':test']), 'A missing local image must not hide failures from the nightly report.');
+check(isset($errors[$redis->identifier]), 'Report the missing image.');
+check(isset($attempts[$apache->containerName . ':test']), 'A missing local image must not hide failures from the nightly report.');
 
 $httpFailure = new TestImagePulls(static function (string $method, string $url): Response {
     if ($method === 'GET') {
@@ -103,8 +110,7 @@ $httpFailure = new TestImagePulls(static function (string $method, string $url):
 });
 check(str_ends_with((string)$httpFailure->PullImage($redis), ': registry unavailable'), 'Include the error reported by the Docker HTTP API.');
 
-$noRequests = new TestImagePulls(static fn () => throw new LogicException('Unexpected Docker request'), reachable: false, databaseExitCode: 1);
-check(str_contains((string)$noRequests->PullImage($redis), $failedImage), 'Report an unavailable registry for a requested pull.');
+$noRequests = new TestImagePulls(static fn () => throw new LogicException('Unexpected Docker request'), databaseExitCode: 1);
 check($noRequests->PullImage($redis, false) === null, 'Explicitly skipped pulls are intentional.');
 check($noRequests->PullImage($definitions->GetContainerById('nextcloud-aio-database')) === null, 'An unclean database shutdown intentionally skips the pull.');
 echo "Image pull checks passed.\n";

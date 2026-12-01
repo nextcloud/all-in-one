@@ -147,9 +147,7 @@ if { [ "$AUTOMATIC_UPDATES" = 1 ] || [ "$START_CONTAINERS" = 1 ]; } &&
         su-exec www-data php /var/www/docker-aio/php/src/Cron/BackupNotification.php
     fi
     if [ -n "$image_pull_failures" ]; then
-        docker exec nextcloud-aio-nextcloud bash /notify.sh 'Container image pull failed!' "$image_pull_failures"
-        echo "Daily backup script has finished with image pull failures." >&2
-        exit 1
+        printf '%s' "$image_pull_failures" | su-exec www-data php /var/www/docker-aio/php/src/Cron/ImagePullNotification.php
     fi
 fi
 

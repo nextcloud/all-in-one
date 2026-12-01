@@ -50,13 +50,14 @@ readonly class DockerController {
         $this->dockerActionManager->ConnectContainerToNetwork($container);
     }
 
-    /** @param array<string, ?string> $results */
-    private function PerformRecursiveImagePull(string $id, array &$results) : void {
+    /** @return array<string, ?string> */
+    private function PerformRecursiveImagePull(string $id) : array {
+        $results = [];
         $container = $this->containerDefinitionFetcher->GetContainerById($id);
 
         // Pull all dependencies first and then itself
         foreach($container->dependsOn as $dependency) {
-            $this->PerformRecursiveImagePull($dependency, $results);
+            $results = array_replace($results, $this->PerformRecursiveImagePull($dependency));
         }
 
         try {
@@ -64,12 +65,12 @@ readonly class DockerController {
         } catch (\Exception $e) {
             $results[$id] = $e->getMessage();
         }
+        return $results;
     }
 
     /** @return array<string, string> */
     public function PullAllContainerImages(): array {
-        $results = [];
-        $this->PerformRecursiveImagePull(self::TOP_CONTAINER, $results);
+        $results = $this->PerformRecursiveImagePull(self::TOP_CONTAINER);
         return array_filter($results, static fn (?string $result): bool => $result !== null);
     }
 
