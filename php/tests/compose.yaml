@@ -63,21 +63,21 @@ services:
       - local-code
 
   desec-mock:
-    image: docker.io/library/node:26@sha256:e18c3ccdf7d71619990b0e85639f506e2028a95410999cab24cc373cbd10e0ac
+    image: docker.io/library/node:26@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c
     volumes:
       - ..:/app/php
     working_dir: /app
     command: node php/tests/desec-mock.mjs 8090 2>&1
           
   npm-installer:
-    image: docker.io/library/node:26@sha256:e18c3ccdf7d71619990b0e85639f506e2028a95410999cab24cc373cbd10e0ac
+    image: docker.io/library/node:26@sha256:6d0ae40489ede3f88e546051a5cfb39e4f84390909f8966590da1956b37ad65c
     volumes:
       - ..:/app
     working_dir: /app/tests
     command: npm ci --omit=optional
 
   test-runner-base:
-    image: mcr.microsoft.com/playwright:v1.65.1@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+    image: mcr.microsoft.com/playwright:v1.65.2@sha256:d25b33f3d4d72b7cdc149823ebe8ced8df5d9cd2ceb543cfc92e1bfac071d2e5
     volumes:
       - ..:/app
       - nextcloud_aio_mastercontainer:/mnt/docker-aio-config:ro
