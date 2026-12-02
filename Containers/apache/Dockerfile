@@ -56,28 +56,28 @@ RUN set -ex; \
     echo "ServerName localhost" | tee -a /usr/local/apache2/conf/httpd.conf; \
 # Sync this with max db connections and pm.max_children
 # We don't actually expect so many workers but don't want to limit it artificially because people will report issues otherwise.
-    sed -i 's|MaxRequestWorkers.*|MaxRequestWorkers 5000|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
-    grep -q 'MaxRequestWorkers 5000$' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -i '/<IfModule mpm_event_module>/,/<\/IfModule>/ s|^\([[:space:]]*\)MaxRequestWorkers[[:space:]].*|\1MaxRequestWorkers 5000|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -n '/<IfModule mpm_event_module>/,/<\/IfModule>/p' /usr/local/apache2/conf/extra/httpd-mpm.conf | grep -Eq '^[[:space:]]+MaxRequestWorkers 5000$'; \
 # ServerLimit needs to be set to MaxRequestWorkers divided by ThreadsPerChild which is set to 25 by default
     sed -i '/<IfModule mpm_event_module>/a\ \ \ \ ServerLimit 200' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
     grep -qx '    ServerLimit 200' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
 # Pin ThreadsPerChild so the value is deterministic regardless of the httpd base-image
 # defaults; 25 threads per process balances concurrency against per-process memory use.
-    sed -i 's|ThreadsPerChild.*|ThreadsPerChild 25|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
-    grep -q 'ThreadsPerChild 25$' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -i '/<IfModule mpm_event_module>/,/<\/IfModule>/ s|^\([[:space:]]*\)ThreadsPerChild[[:space:]].*|\1ThreadsPerChild 25|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -n '/<IfModule mpm_event_module>/,/<\/IfModule>/p' /usr/local/apache2/conf/extra/httpd-mpm.conf | grep -Eq '^[[:space:]]+ThreadsPerChild 25$'; \
 # Start two server processes on boot to absorb the first requests without spawning
 # new processes on the critical path, while avoiding unnecessary memory overhead.
-    sed -i 's|StartServers.*|StartServers 2|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
-    grep -q 'StartServers 2$' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -i '/<IfModule mpm_event_module>/,/<\/IfModule>/ s|^\([[:space:]]*\)StartServers[[:space:]].*|\1StartServers 2|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -n '/<IfModule mpm_event_module>/,/<\/IfModule>/p' /usr/local/apache2/conf/extra/httpd-mpm.conf | grep -Eq '^[[:space:]]+StartServers 2$'; \
 # Keep at least 25 idle threads (one full process worth) so traffic bursts can be
 # absorbed immediately without triggering new process creation.
-    sed -i 's|MinSpareThreads.*|MinSpareThreads 25|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
-    grep -q 'MinSpareThreads 25$' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -i '/<IfModule mpm_event_module>/,/<\/IfModule>/ s|^\([[:space:]]*\)MinSpareThreads[[:space:]].*|\1MinSpareThreads 25|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -n '/<IfModule mpm_event_module>/,/<\/IfModule>/p' /usr/local/apache2/conf/extra/httpd-mpm.conf | grep -Eq '^[[:space:]]+MinSpareThreads 25$'; \
 # Retire idle threads above 50 to reclaim memory during quiet periods. 50 is the
 # minimum valid value (MinSpareThreads + ThreadsPerChild = 25 + 25) and is enough
 # to absorb typical bursts without respawning a new process.
-    sed -i 's|MaxSpareThreads.*|MaxSpareThreads 50|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
-    grep -q 'MaxSpareThreads 50$' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -i '/<IfModule mpm_event_module>/,/<\/IfModule>/ s|^\([[:space:]]*\)MaxSpareThreads[[:space:]].*|\1MaxSpareThreads 50|' /usr/local/apache2/conf/extra/httpd-mpm.conf; \
+    sed -n '/<IfModule mpm_event_module>/,/<\/IfModule>/p' /usr/local/apache2/conf/extra/httpd-mpm.conf | grep -Eq '^[[:space:]]+MaxSpareThreads 50$'; \
     \
     rm -rf /usr/local/apache2/conf/original /var/www; \
     mkdir -p /var/www; \
