@@ -28,7 +28,7 @@ RUN set -ex; \
     git clone https://github.com/meetecho/janus-gateway --depth=1 --single-branch --branch "$JANUS_VERSION" /src; \
     [ "$(git -C /src rev-parse HEAD)" = "$JANUS_COMMIT" ]; \
     /src/autogen.sh; \
-    /src/configure --disable-all-plugins --enable-plugin-videoroom --disable-all-transports --enable-websockets --disable-all-handlers --disable-all-loggers; \
+    CFLAGS="-O2 -fstack-clash-protection" /src/configure --disable-all-plugins --enable-plugin-videoroom --disable-all-transports --enable-websockets --disable-all-handlers --disable-all-loggers; \
     make -j"$(nproc)"; \
     make install-strip; \
     make configs; \
