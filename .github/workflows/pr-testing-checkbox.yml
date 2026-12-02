@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: PR testing checkbox
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  check-testing-checkbox:
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.user.type != 'Bot'
+    steps:
+      - name: Require exactly one testing checkbox to be checked
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            // HTML comments are stripped so that commented-out checkboxes are ignored.
+            const body = (context.payload.pull_request.body || '').replace(/<!--[\s\S]*?-->/g, '');
+            const isChecked = (label) => new RegExp(`^\\s*[-*]\\s+\\[[xX]\\]\\s+${label}`, 'm').test(body);
+
+            const checked = [
+              'Tested and verified locally',
+              'Will be tested in the release process',
+            ].filter(isChecked);
+
+            if (checked.length !== 1) {
+              core.setFailed(
+                'Check exactly one of the "Testing" checkboxes from the pull request template: ' +
+                '"Tested and verified locally" or "Will be tested in the release process". ' +
+                `Currently checked: ${checked.length}.`
+              );
+            } else {
+              core.info(`Testing checkbox checked: ${checked[0]}`);
+            }
