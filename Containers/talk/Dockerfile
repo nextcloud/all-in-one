@@ -9,7 +9,6 @@ WORKDIR /src
 RUN set -ex; \
     apk upgrade --no-cache -a; \
     apk add --no-cache \
-        ca-certificates \
         git \
         autoconf \
         automake \
