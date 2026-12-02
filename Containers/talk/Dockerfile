@@ -36,7 +36,8 @@ RUN set -ex; \
     rename -v ".jcfg.sample" ".jcfg" /usr/local/etc/janus/*.jcfg.sample ;\
     # Only the signaling server in this container needs the Janus API, so do not expose it to other containers
     sed -i 's|^[[:space:]]*#ws_ip = .*|\tws_ip = "127.0.0.1"|' /usr/local/etc/janus/janus.transport.websockets.jcfg; \
-    grep -q '^[[:space:]]*ws_ip = "127.0.0.1"' /usr/local/etc/janus/janus.transport.websockets.jcfg;
+    grep -q '^[[:space:]]*ws_ip = "127.0.0.1"' /usr/local/etc/janus/janus.transport.websockets.jcfg; \
+    sed -i '/^room-1234:/,/^}/d' /usr/local/etc/janus/janus.plugin.videoroom.jcfg
 
 FROM alpine:3.24
 ENV ETURNAL_ETC_DIR="/conf"
