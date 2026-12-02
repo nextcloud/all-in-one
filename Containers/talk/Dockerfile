@@ -80,6 +80,8 @@ RUN set -ex; \
         shadow \
         grep \
         util-linux-misc; \
+    # Fail the build if Janus links against a library that is not installed above
+    if for lib in /usr/local/bin/janus /usr/local/lib/janus/*/*.so; do ldd "$lib" 2>&1 || true; done | grep "Error loading shared library"; then exit 1; fi; \
     useradd --system -u 1000 eturnal; \
     apk del --no-cache \
         shadow; \
