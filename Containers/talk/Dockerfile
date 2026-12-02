@@ -30,7 +30,7 @@ RUN set -ex; \
     git clone --recursive https://github.com/meetecho/janus-gateway --depth=1 --single-branch --branch "$JANUS_VERSION" /src; \
     /src/autogen.sh; \
     /src/configure --disable-rabbitmq --disable-mqtt --disable-boringssl; \
-    make; \
+    make -j"$(nproc)"; \
     make install; \
     make configs; \
     rename -v ".jcfg.sample" ".jcfg" /usr/local/etc/janus/*.jcfg.sample ;\
