@@ -4,7 +4,7 @@ FROM eturnal/eturnal:1.12-alpine AS eturnal
 FROM strukturag/nextcloud-spreed-signaling:2.2 AS signaling
 FROM alpine:3.24 AS janus
 
-ARG JANUS_VERSION=v1.4.1
+ARG JANUS_VERSION=v1.4.5
 WORKDIR /src
 RUN set -ex; \
     apk upgrade --no-cache -a; \
