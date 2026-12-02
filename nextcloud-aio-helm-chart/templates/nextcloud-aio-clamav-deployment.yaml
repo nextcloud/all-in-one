@@ -3,7 +3,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    kompose.version: 1.38.0 (a8f5d1cbd)
+    kompose.version: 1.39.0 (f90c0f540)
   labels:
     io.kompose.service: nextcloud-aio-clamav
   name: nextcloud-aio-clamav
@@ -21,7 +21,7 @@ spec:
   template:
     metadata:
       annotations:
-        kompose.version: 1.38.0 (a8f5d1cbd)
+        kompose.version: 1.39.0 (f90c0f540)
       labels:
         io.kompose.service: nextcloud-aio-clamav
     spec:
@@ -39,7 +39,7 @@ spec:
         {{- end }}
       initContainers:
         - name: init-subpath
-          image: ghcr.io/nextcloud-releases/aio-alpine:20261119_161514
+          image: ghcr.io/nextcloud-releases/aio-alpine:20261202_125732
           command:
             - mkdir
             - "-p"
@@ -64,7 +64,7 @@ spec:
               value: "{{ .Values.NEXTCLOUD_UPLOAD_LIMIT }}"
             - name: TZ
               value: "{{ .Values.TIMEZONE }}"
-          image: ghcr.io/nextcloud-releases/aio-clamav:20261119_161514
+          image: ghcr.io/nextcloud-releases/aio-clamav:20261202_125732
           readinessProbe:
             exec:
               command:
