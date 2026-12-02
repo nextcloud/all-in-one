@@ -30,7 +30,7 @@ RUN set -ex; \
     /src/autogen.sh; \
     /src/configure --disable-all-plugins --enable-plugin-videoroom --disable-all-transports --enable-websockets --disable-all-handlers --disable-all-loggers; \
     make -j"$(nproc)"; \
-    make install; \
+    make install-strip; \
     make configs; \
     # Only the signaling server in this container needs the Janus API, so do not expose it to other containers
     sed -i 's|^[[:space:]]*#ws_ip = .*|\tws_ip = "127.0.0.1"|' /usr/local/etc/janus/janus.transport.websockets.jcfg; \
