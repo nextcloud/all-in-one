@@ -13,7 +13,7 @@ RUN set -ex; \
         autoconf \
         automake \
         build-base \
-        pkgconfig \
+        pkgconf \
         libtool \
         glib-dev \
         zlib-dev \
