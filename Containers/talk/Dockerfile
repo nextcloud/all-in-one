@@ -28,7 +28,7 @@ RUN set -ex; \
         libwebsockets-dev; \
     git clone https://github.com/meetecho/janus-gateway --depth=1 --single-branch --branch "$JANUS_VERSION" /src; \
     /src/autogen.sh; \
-    /src/configure --disable-rabbitmq --disable-mqtt --disable-boringssl; \
+    /src/configure --disable-all-plugins --enable-plugin-videoroom --disable-all-transports --enable-websockets --disable-all-handlers --disable-all-loggers; \
     make -j"$(nproc)"; \
     make install; \
     make configs; \
