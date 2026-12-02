@@ -25,7 +25,6 @@ RUN set -ex; \
         libconfig-dev \
         libsrtp-dev \
         libusrsctp-dev \
-        gengetopt-dev \
         libwebsockets-dev; \
     git clone https://github.com/meetecho/janus-gateway --depth=1 --single-branch --branch "$JANUS_VERSION" /src; \
     /src/autogen.sh; \
