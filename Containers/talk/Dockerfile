@@ -43,7 +43,10 @@ FROM alpine:3.24
 ENV ETURNAL_ETC_DIR="/conf"
 ENV SKIP_CERT_VERIFY=false \
     AIO_LOG_LEVEL=warn
-COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local                          /usr/local
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local/bin/janus /usr/local/bin/janus
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local/lib/janus/plugins/libjanus_videoroom.so* /usr/local/lib/janus/plugins/
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local/lib/janus/transports/libjanus_websockets.so* /usr/local/lib/janus/transports/
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local/etc/janus/janus.jcfg /usr/local/etc/janus/janus.plugin.videoroom.jcfg /usr/local/etc/janus/janus.transport.websockets.jcfg /usr/local/etc/janus/
 
 COPY --from=eturnal   --chmod=777 --chown=1000:1000 /opt/eturnal                        /opt/eturnal
 COPY --from=nats      --chmod=777 --chown=1000:1000 /nats-server                        /usr/local/bin/nats-server
