@@ -4,25 +4,45 @@ FROM eturnal/eturnal:1.12-alpine AS eturnal
 FROM strukturag/nextcloud-spreed-signaling:2.2 AS signaling
 FROM alpine:3.24 AS janus
 
+ARG JANUS_VERSION=v1.4.1
+WORKDIR /src
 RUN set -ex; \
     apk upgrade --no-cache -a; \
-    apk add --no-cache janus-gateway; \
-    mv /etc/janus/janus.jcfg.sample /etc/janus/janus.jcfg; \
-    mv /etc/janus/janus.transport.websockets.jcfg.sample /etc/janus/janus.transport.websockets.jcfg; \
+    apk add --no-cache \
+        ca-certificates \
+        git \
+        autoconf \
+        automake \
+        build-base \
+        pkgconfig \
+        libtool \
+        util-linux \
+        glib-dev \
+        zlib-dev \
+        openssl-dev \
+        jansson-dev \
+        libnice-dev \
+        libconfig-dev \
+        libsrtp-dev \
+        libusrsctp-dev \
+        gengetopt-dev \
+        libwebsockets-dev; \
+    git clone --recursive https://github.com/meetecho/janus-gateway --depth=1 --single-branch --branch "$JANUS_VERSION" /src; \
+    /src/autogen.sh; \
+    /src/configure --disable-rabbitmq --disable-mqtt --disable-boringssl; \
+    make; \
+    make install; \
+    make configs; \
+    rename -v ".jcfg.sample" ".jcfg" /usr/local/etc/janus/*.jcfg.sample ;\
     # Only the signaling server in this container needs the Janus API, so do not expose it to other containers
-    sed -i 's|^[[:space:]]*#ws_ip = .*|\tws_ip = "127.0.0.1"|' /etc/janus/janus.transport.websockets.jcfg; \
-    grep -q '^[[:space:]]*ws_ip = "127.0.0.1"' /etc/janus/janus.transport.websockets.jcfg; \
-    mv /etc/janus/janus.plugin.videoroom.jcfg.sample /etc/janus/janus.plugin.videoroom.jcfg; \
-    sed -i '/^room-1234:/,/^}/d' /etc/janus/janus.plugin.videoroom.jcfg
+    sed -i 's|^[[:space:]]*#ws_ip = .*|\tws_ip = "127.0.0.1"|' /usr/local/etc/janus/janus.transport.websockets.jcfg; \
+    grep -q '^[[:space:]]*ws_ip = "127.0.0.1"' /usr/local/etc/janus/janus.transport.websockets.jcfg;
 
 FROM alpine:3.24
 ENV ETURNAL_ETC_DIR="/conf"
 ENV SKIP_CERT_VERIFY=false \
     AIO_LOG_LEVEL=warn
-COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/bin/janus /usr/bin/janus
-COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/lib/janus/plugins/libjanus_videoroom.so* /usr/lib/janus/plugins/
-COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/lib/janus/transports/libjanus_websockets.so* /usr/lib/janus/transports/
-COPY --from=janus     --chmod=777 --chown=1000:1000 /etc/janus/janus.jcfg /etc/janus/janus.plugin.videoroom.jcfg /etc/janus/janus.transport.websockets.jcfg /etc/janus/
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local                          /usr/local
 
 COPY --from=eturnal   --chmod=777 --chown=1000:1000 /opt/eturnal                        /opt/eturnal
 COPY --from=nats      --chmod=777 --chown=1000:1000 /nats-server                        /usr/local/bin/nats-server
@@ -45,12 +65,14 @@ RUN set -ex; \
         netcat-openbsd \
         \
         glib \
-        libconfig \
-        libnice \
+        zlib \
+        libssl3 \
+        libcrypto3 \
         jansson \
-        libusrsctp \
+        libnice \
+        libconfig \
         libsrtp \
-        libcurl \
+        libusrsctp \
         libwebsockets \
         \
         shadow \
@@ -70,7 +92,7 @@ RUN set -ex; \
         /var/tmp \
         /conf \
         /var/lib/turn \
-        /usr/lib/janus/loggers; \
+        /usr/local/lib/janus/loggers; \
     chown eturnal:eturnal -R \
         /etc/nats.conf; \
     chmod 777 -R \
