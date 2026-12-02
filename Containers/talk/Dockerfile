@@ -5,6 +5,7 @@ FROM strukturag/nextcloud-spreed-signaling:2.2 AS signaling
 FROM alpine:3.24 AS janus
 
 ARG JANUS_VERSION=v1.4.5
+ARG JANUS_COMMIT=adaf80b18c8db4f122b92bec62dc4504d4b54285
 WORKDIR /src
 RUN set -ex; \
     apk upgrade --no-cache -a; \
@@ -25,6 +26,7 @@ RUN set -ex; \
         libusrsctp-dev \
         libwebsockets-dev; \
     git clone https://github.com/meetecho/janus-gateway --depth=1 --single-branch --branch "$JANUS_VERSION" /src; \
+    [ "$(git -C /src rev-parse HEAD)" = "$JANUS_COMMIT" ]; \
     /src/autogen.sh; \
     /src/configure --disable-all-plugins --enable-plugin-videoroom --disable-all-transports --enable-websockets --disable-all-handlers --disable-all-loggers; \
     make -j"$(nproc)"; \

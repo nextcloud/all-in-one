@@ -50,6 +50,13 @@ jobs:
             | tail -1
         )"
         sed -i "s|^ARG JANUS_VERSION=.*$|ARG JANUS_VERSION=$janus_version|" ./Containers/talk/Dockerfile
+        # pin the commit the tag points to (the peeled ^{} entry is listed last for annotated tags)
+        janus_commit="$(
+          git ls-remote https://github.com/meetecho/janus-gateway "refs/tags/$janus_version" "refs/tags/$janus_version^{}" \
+            | tail -1 \
+            | cut -f1
+        )"
+        sed -i "s|^ARG JANUS_COMMIT=.*$|ARG JANUS_COMMIT=$janus_commit|" ./Containers/talk/Dockerfile
 
     - name: Create Pull Request
       uses: peter-evans/create-pull-request@v8.1.3
