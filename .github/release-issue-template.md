@@ -25,8 +25,8 @@ Body of the recurring release ticket, used by .github/scripts/create-release-iss
 - [ ] if not, publish to latest as described below; if yes simply close this milestone and create a new one that includes the bugfixes and starts from the beginning of this guide
 - [ ] deploy from beta to latest. See https://github.com/nextcloud/all-in-one/blob/main/develop.md#how-to-promote-builds-from-beta-to-latest
 - [ ] Merge the automated `YAML updates` PR if there should be one (https://github.com/nextcloud/all-in-one/pulls?q=is%3Apr+is%3Aopen+yaml)
-- [ ] change the pre-release to be a stable and the latest release and remove `Beta` from the title (and adjust the changelog if multiple Beta version have been pushed in the meantime without a stable release - the changelog must include all changes since the latest stable release)
-- [ ] close the old milestone
+- [ ] run [Release - make final](https://github.com/nextcloud/all-in-one/actions/workflows/release-make-final.yml): makes the release the stable and latest one, removes `Beta` from its title and closes its milestone
+- [ ] if multiple Beta versions have been pushed in the meantime without a stable release, adjust the changelog of the release - it must include all changes since the latest stable release
 - [ ] close h1 ticket
 - [ ] close related discussion that announced the new beta release at https://github.com/nextcloud/all-in-one/discussions/categories/releases
 - [ ] close this ticket
