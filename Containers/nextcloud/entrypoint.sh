@@ -269,6 +269,12 @@ if ! [ -f "$NEXTCLOUD_DATA_DIR/skip.update" ]; then
                 declare -Ag APPSTORAGE
                 echo "Disabling apps before the update to make the update procedure safer. This can take a while..."
                 for app in "${NC_APPS_ARRAY[@]}"; do
+                    # user_oidc needs to be enabled all the time as some logic depends on it.
+                    # See e.g. https://github.com/nextcloud/server/issues/67161
+                    if [ "$app" = "user_oidc" ]; then
+                        echo "Not disabling $app as some logic depends on it."
+                        continue
+                    fi
                     if APPSTORAGE[$app]="$(php /var/www/html/occ config:app:get "$app" enabled)"; then
                         php /var/www/html/occ app:disable "$app"
                     else
