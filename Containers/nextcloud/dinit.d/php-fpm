@@ -4,3 +4,5 @@ run-as = www-data
 term-signal = QUIT
 restart = yes
 options = shares-console
+# Keep in sync with stop_grace_period in php/containers.json and process_control_timeout in the Dockerfile
+stop-timeout = 600
