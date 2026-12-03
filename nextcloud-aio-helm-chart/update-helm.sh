@@ -5,7 +5,7 @@
 DOCKER_TAG="$1"
 
 # The logic needs the files in ./helm-chart
-cp -r ./nextcloud-aio-helm-chart ./helm-chart
+cp -R ./nextcloud-aio-helm-chart ./helm-chart
 
 # Clean
 rm -f ./helm-chart/values.yaml
@@ -26,7 +26,7 @@ cd manual-install
 cp latest.yml latest.yml.backup
 
 # Additional config
-# shellcheck disable=SC1083
+# shellcheck disable=SC1083,SC2016
 sed -i -E '/^( *- )(NET_RAW|SYS_NICE|MKNOD|SYS_ADMIN|CHOWN|SYS_CHROOT|FOWNER|MAC_OVERRIDE|BLOCK_SUSPEND|AUDIT_READ|CMD)$/!s/( *- )([A-Z_]+)$/\1\2=${\2}/' latest.yml
 cp sample.conf /tmp/
 sed -i 's|^|export |' /tmp/sample.conf

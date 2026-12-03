@@ -168,6 +168,7 @@ NETWORK
 
 mv containers.yml latest.yml
 sed -i "/image:/s/$/:latest/" latest.yml
+# shellcheck disable=SC2016
 sed -i 's/\( *- \(\w*\)\)=\${\2\}/\1/' latest.yml
 
 set +ex
