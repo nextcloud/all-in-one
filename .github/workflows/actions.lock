@@ -55,6 +55,8 @@ workflows:
     '.github/workflows/playwright-on-workflow-dispatch.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
+    '.github/workflows/pr-testing-checkbox.yml':
+        - 'actions/github-script@v9.0.0'
     '.github/workflows/psalm-update-baseline.yml':
         - 'actions/checkout@v7.0.1'
         - 'peter-evans/create-pull-request@v8.1.3'
