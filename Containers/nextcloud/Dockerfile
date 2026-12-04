@@ -307,6 +307,9 @@ RUN set -ex; \
 # Gateway upstream.
     sed -i "s|^;*request_terminate_timeout = .*|request_terminate_timeout = \${PHP_MAX_TIME}|" /usr/local/etc/php-fpm.d/www.conf; \
     sed -i 's|access.log = /proc/self/fd/2|access.log = /proc/self/fd/1|' /usr/local/etc/php-fpm.d/docker.conf; \
+# Lets running requests finish on shutdown. Keep in sync with stop_grace_period in php/containers.json and stop-timeout in dinit.d/php-fpm
+    grep -q '^\[global\]' /usr/local/etc/php-fpm.d/docker.conf; \
+    sed -i '/^\[global\]/a process_control_timeout = 600s' /usr/local/etc/php-fpm.d/docker.conf; \
     \
     echo "[ -n \"\$TERM\" ] && [ -f /root.motd ] && cat /root.motd" >> /root/.bashrc; \
     \
