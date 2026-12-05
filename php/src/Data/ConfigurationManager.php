@@ -290,6 +290,63 @@ class ConfigurationManager
         }
     }
 
+    /**
+     * When AIO last tried to renew a deSEC token that deSEC rejected (Unix timestamp).
+     */
+    public int $desecTokenRenewalAttemptedAt {
+        get => (int) ($this->readDesecState()['token_renewal_attempted_at'] ?? 0);
+        set { $this->writeDesecState('token_renewal_attempted_at', $value); }
+    }
+
+    /**
+     * When AIO last checked whether deSEC still accepts the stored token (Unix timestamp).
+     */
+    public int $desecTokenCheckedAt {
+        get => (int) ($this->readDesecState()['token_checked_at'] ?? 0);
+        set { $this->writeDesecState('token_checked_at', $value); }
+    }
+
+    /**
+     * Whether the deSEC token changed since the containers were started. The Caddy
+     * community container only picks up the new token when it is recreated.
+     */
+    public bool $desecContainersRestartRecommended {
+        get => ($this->readDesecState()['containers_restart_recommended'] ?? false) === true;
+        set { $this->writeDesecState('containers_restart_recommended', $value); }
+    }
+
+    /**
+     * Whether deSEC rejected the stored token. Only a hash of the rejected token is kept,
+     * so replacing the token clears this without any further step.
+     */
+    public function isDesecTokenRejected(): bool {
+        return $this->desecToken !== '' && ($this->readDesecState()['rejected_token_hash'] ?? '') === hash('sha256', $this->desecToken);
+    }
+
+    public function markDesecTokenRejected(): void {
+        $this->writeDesecState('rejected_token_hash', hash('sha256', $this->desecToken));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function readDesecState(): array {
+        $content = @file_get_contents(DataConst::GetDesecStateFile());
+        $state = $content === false ? null : json_decode($content, true);
+        return is_array($state) ? $state : [];
+    }
+
+    private function writeDesecState(string $key, mixed $value): void {
+        $state = $this->readDesecState();
+        $state[$key] = $value;
+        $tempFile = DataConst::GetDesecStateFile() . '.tmp';
+        if (file_put_contents($tempFile, json_encode($state, JSON_THROW_ON_ERROR)) === false
+            || !rename($tempFile, DataConst::GetDesecStateFile())) {
+            @unlink($tempFile);
+            error_log('Could not write ' . DataConst::GetDesecStateFile());
+        }
+    }
+
     public string $desecPassword {
         get {
             $secrets = $this->get('secrets', []);

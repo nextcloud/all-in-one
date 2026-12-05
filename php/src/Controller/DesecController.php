@@ -33,6 +33,16 @@ readonly class DesecController {
         }
     }
 
+    public function ReplaceToken(Request $request, Response $response, array $args): Response {
+        try {
+            $this->desecManager->replaceToken((string)($request->getParsedBody()['desec_token'] ?? ''));
+            return $response->withStatus(201)->withHeader('Location', '.');
+        } catch (\Exception $ex) {
+            $response->getBody()->write($ex->getMessage());
+            return $response->withStatus(422);
+        }
+    }
+
     public function Reset(Request $request, Response $response, array $args): Response {
         try {
             // Abandon a registration that is stuck awaiting email verification so the user

@@ -271,6 +271,8 @@ readonly class DockerController {
 
         // Refresh the deSEC DNS record with the current public IP before starting containers
         $this->desecManager->updateIpIfDesecDomain();
+        // The containers are (re)created with the current deSEC token
+        $this->configurationManager->desecContainersRestartRecommended = false;
 
         $id = self::TOP_CONTAINER;
 
