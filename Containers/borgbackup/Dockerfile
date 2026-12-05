@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:latest
-FROM alpine:3.24
+FROM alpine:3.25
 
 RUN set -ex; \
     \
