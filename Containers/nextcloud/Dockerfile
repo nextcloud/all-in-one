@@ -185,8 +185,8 @@ RUN set -ex; \
         echo 'session.save_path = "tcp://${REDIS_HOST}:${REDIS_PORT}?database=${REDIS_DB_INDEX}${REDIS_USER_AUTH}&auth[]=${REDIS_HOST_PASSWORD}&timeout=3.0&read_timeout=10.0"'; \
         echo 'redis.session.locking_enabled = 1'; \
         echo 'redis.session.lock_retries = -1'; \
-        echo '; 100ms in microseconds - prevents timeout on long requests such as large file uploads'; \
-        echo 'redis.session.lock_wait_time = 100000'; \
+        echo '; 10ms in microseconds - polling interval while waiting for a session lock'; \
+        echo 'redis.session.lock_wait_time = 10000'; \
         echo '; prevents stale locks from crashed workers (seconds)'; \
         echo 'redis.session.lock_expire = 60'; \
         echo 'session.gc_maxlifetime = 86400'; \
