@@ -41,6 +41,23 @@ jobs:
         )"
         curl -L "https://raw.githubusercontent.com/strukturag/nextcloud-spreed-signaling/$signaling_version/server.conf.in" -o Containers/talk/server.conf.in
 
+        # Janus
+        janus_version="$(
+          git ls-remote https://github.com/meetecho/janus-gateway v1.*.* \
+            | cut -d/ -f3 \
+            | sort -V \
+            | grep -E "^v[0-9]+\.[0-9]+\.[0-9]+$" \
+            | tail -1
+        )"
+        sed -i "s|^ARG JANUS_VERSION=.*$|ARG JANUS_VERSION=$janus_version|" ./Containers/talk/Dockerfile
+        # pin the commit the tag points to (the peeled ^{} entry is listed last for annotated tags)
+        janus_commit="$(
+          git ls-remote https://github.com/meetecho/janus-gateway "refs/tags/$janus_version" "refs/tags/$janus_version^{}" \
+            | tail -1 \
+            | cut -f1
+        )"
+        sed -i "s|^ARG JANUS_COMMIT=.*$|ARG JANUS_COMMIT=$janus_commit|" ./Containers/talk/Dockerfile
+
     - name: Create Pull Request
       uses: peter-evans/create-pull-request@v8.1.3
       with:

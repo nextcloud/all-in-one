@@ -4,25 +4,47 @@ FROM eturnal/eturnal:1.12-alpine AS eturnal
 FROM strukturag/nextcloud-spreed-signaling:2.2 AS signaling
 FROM alpine:3.24 AS janus
 
+ARG JANUS_VERSION=v1.4.5
+ARG JANUS_COMMIT=adaf80b18c8db4f122b92bec62dc4504d4b54285
+WORKDIR /src
 RUN set -ex; \
     apk upgrade --no-cache -a; \
-    apk add --no-cache janus-gateway; \
-    mv /etc/janus/janus.jcfg.sample /etc/janus/janus.jcfg; \
-    mv /etc/janus/janus.transport.websockets.jcfg.sample /etc/janus/janus.transport.websockets.jcfg; \
+    apk add --no-cache \
+        git \
+        autoconf \
+        automake \
+        build-base \
+        pkgconf \
+        libtool \
+        glib-dev \
+        zlib-dev \
+        openssl-dev \
+        jansson-dev \
+        libnice-dev \
+        libconfig-dev \
+        libsrtp-dev \
+        libusrsctp-dev \
+        libwebsockets-dev; \
+    git clone https://github.com/meetecho/janus-gateway --depth=1 --single-branch --branch "$JANUS_VERSION" /src; \
+    [ "$(git -C /src rev-parse HEAD)" = "$JANUS_COMMIT" ]; \
+    /src/autogen.sh; \
+    CFLAGS="-O2 -fstack-clash-protection" /src/configure --disable-all-plugins --enable-plugin-videoroom --disable-all-transports --enable-websockets --disable-all-handlers --disable-all-loggers; \
+    make -j"$(nproc)"; \
+    make install-strip; \
+    make configs; \
     # Only the signaling server in this container needs the Janus API, so do not expose it to other containers
-    sed -i 's|^[[:space:]]*#ws_ip = .*|\tws_ip = "127.0.0.1"|' /etc/janus/janus.transport.websockets.jcfg; \
-    grep -q '^[[:space:]]*ws_ip = "127.0.0.1"' /etc/janus/janus.transport.websockets.jcfg; \
-    mv /etc/janus/janus.plugin.videoroom.jcfg.sample /etc/janus/janus.plugin.videoroom.jcfg; \
-    sed -i '/^room-1234:/,/^}/d' /etc/janus/janus.plugin.videoroom.jcfg
+    sed -i 's|^[[:space:]]*#ws_ip = .*|\tws_ip = "127.0.0.1"|' /usr/local/etc/janus/janus.transport.websockets.jcfg; \
+    grep -q '^[[:space:]]*ws_ip = "127.0.0.1"' /usr/local/etc/janus/janus.transport.websockets.jcfg; \
+    sed -i '/^room-1234:/,/^}/d' /usr/local/etc/janus/janus.plugin.videoroom.jcfg
 
 FROM alpine:3.24
 ENV ETURNAL_ETC_DIR="/conf"
 ENV SKIP_CERT_VERIFY=false \
     AIO_LOG_LEVEL=warn
-COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/bin/janus /usr/bin/janus
-COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/lib/janus/plugins/libjanus_videoroom.so* /usr/lib/janus/plugins/
-COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/lib/janus/transports/libjanus_websockets.so* /usr/lib/janus/transports/
-COPY --from=janus     --chmod=777 --chown=1000:1000 /etc/janus/janus.jcfg /etc/janus/janus.plugin.videoroom.jcfg /etc/janus/janus.transport.websockets.jcfg /etc/janus/
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local/bin/janus /usr/local/bin/janus
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local/lib/janus/plugins/libjanus_videoroom.so* /usr/local/lib/janus/plugins/
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local/lib/janus/transports/libjanus_websockets.so* /usr/local/lib/janus/transports/
+COPY --from=janus     --chmod=777 --chown=1000:1000 /usr/local/etc/janus/janus.jcfg /usr/local/etc/janus/janus.plugin.videoroom.jcfg /usr/local/etc/janus/janus.transport.websockets.jcfg /usr/local/etc/janus/
 
 COPY --from=eturnal   --chmod=777 --chown=1000:1000 /opt/eturnal                        /opt/eturnal
 COPY --from=nats      --chmod=777 --chown=1000:1000 /nats-server                        /usr/local/bin/nats-server
@@ -45,17 +67,21 @@ RUN set -ex; \
         netcat-openbsd \
         \
         glib \
-        libconfig \
-        libnice \
+        zlib \
+        libssl3 \
+        libcrypto3 \
         jansson \
-        libusrsctp \
+        libnice \
+        libconfig \
         libsrtp \
-        libcurl \
+        libusrsctp \
         libwebsockets \
         \
         shadow \
         grep \
         util-linux-misc; \
+    # Fail the build if Janus links against a library that is not installed above
+    if for lib in /usr/local/bin/janus /usr/local/lib/janus/*/*.so; do ldd "$lib" 2>&1 || true; done | grep "Error loading shared library"; then exit 1; fi; \
     useradd --system -u 1000 eturnal; \
     apk del --no-cache \
         shadow; \
@@ -70,7 +96,7 @@ RUN set -ex; \
         /var/tmp \
         /conf \
         /var/lib/turn \
-        /usr/lib/janus/loggers; \
+        /usr/local/lib/janus/loggers; \
     chown eturnal:eturnal -R \
         /etc/nats.conf; \
     chmod 777 -R \
