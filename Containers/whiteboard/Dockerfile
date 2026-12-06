@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:latest
 # Probably from this file: https://github.com/nextcloud/whiteboard/blob/main/Dockerfile
-FROM ghcr.io/nextcloud-releases/whiteboard:v2.1.2
+FROM ghcr.io/nextcloud-releases/whiteboard:v2.1.3
 
 USER root:root
 # The whiteboard image wraps chrome_crashpad_handler to pass --database, without which Chromium fails to start.
