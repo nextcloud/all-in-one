@@ -3,8 +3,11 @@
 	  xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
 	<id>nextcloud-aio</id>
 	<name>Nextcloud All-in-One</name>
+	<name lang="ru">Nextcloud All-in-One</name>
 	<summary>Provides a login link for admins.</summary>
+	<summary lang="ru">Ссылка входа в панель Nextcloud AIO</summary>
 	<description>Add a link to the admin settings that gives access to the Nextcloud All-in-One admin interface</description>
+	<description lang="ru">Добавляет в настройки администратора ссылку для входа в панель Nextcloud All-in-One.</description>
 	<version>0.9.0</version>
 	<licence>agpl</licence>
 	<author>Azul</author>
