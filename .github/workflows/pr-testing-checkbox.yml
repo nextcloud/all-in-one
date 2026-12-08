@@ -3,12 +3,19 @@
 
 name: PR testing checkbox
 
+# `pull_request_target` gives fork PRs a token that can set labels. It is safe here because the
+# workflow never checks out or runs code from the PR; it only reads the PR body.
 on:
-  pull_request:
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
     types: [opened, edited, reopened, synchronize]
+
+concurrency:
+  group: pr-testing-checkbox-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   check-testing-checkbox:
@@ -27,6 +34,24 @@ jobs:
               'Tested and verified locally',
               'Will be tested in the release process',
             ].filter(isChecked);
+
+            // Mark PRs that need testing during the release, so they can be filtered by label.
+            // The label is only a filter aid, so failing to update it must not fail the check.
+            const releaseLabel = 'needs release testing';
+            const wantsLabel = checked.length === 1 && checked[0] === 'Will be tested in the release process';
+            const issue = { ...context.repo, issue_number: context.issue.number };
+            try {
+              // The labels in the event payload may be outdated, so read the current ones.
+              const { data: labels } = await github.rest.issues.listLabelsOnIssue({ ...issue, per_page: 100 });
+              const hasLabel = labels.some((l) => l.name === releaseLabel);
+              if (wantsLabel && !hasLabel) {
+                await github.rest.issues.addLabels({ ...issue, labels: [releaseLabel] });
+              } else if (!wantsLabel && hasLabel) {
+                await github.rest.issues.removeLabel({ ...issue, name: releaseLabel });
+              }
+            } catch (error) {
+              core.warning(`Could not update the "${releaseLabel}" label: ${error.message}`);
+            }
 
             if (checked.length !== 1) {
               core.setFailed(
