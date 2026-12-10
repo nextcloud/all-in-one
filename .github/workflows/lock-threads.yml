@@ -12,9 +12,11 @@ concurrency:
 
 jobs:
   action:
+    # Do not run this workflow on forked repositories - let them decide their own policies about inactive issues
+    if: github.repository == 'nextcloud/all-in-one'
     runs-on: ubuntu-latest
     steps:
       - uses: dessant/lock-threads@v6.0.2
-        with: 
+        with:
           issue-inactive-days: '14'
           process-only: 'issues'
