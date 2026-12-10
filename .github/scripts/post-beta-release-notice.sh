@@ -54,16 +54,22 @@ if [ -z "$ITEMS" ]; then
 fi
 
 DISCUSSIONS=""
+FAILED=0
 while IFS=$'\t' read -r NUMBER URL TITLE LINKED_DISCUSSIONS; do
     DISCUSSIONS="$DISCUSSIONS $LINKED_DISCUSSIONS"
     ITEM="#$NUMBER $TITLE ($URL)"
-    if gh api --paginate "repos/$REPO/issues/$NUMBER/comments?per_page=100" --jq '.[].body' | grep -qxF "$BODY"; then
+    if ! COMMENTS="$(gh api --paginate "repos/$REPO/issues/$NUMBER/comments?per_page=100" --jq '.[].body')"; then
+        echo "Failed to read comments, skipping: $ITEM" >&2
+        FAILED=1
+    elif grep -qxF "$BODY" <<< "$COMMENTS"; then
         echo "Already commented, skipping: $ITEM"
     elif [ "${DRY_RUN:-}" = 1 ]; then
         echo "Would comment on: $ITEM"
-    else
-        gh api --silent "repos/$REPO/issues/$NUMBER/comments" -f body="$BODY"
+    elif gh api --silent "repos/$REPO/issues/$NUMBER/comments" -f body="$BODY"; then
         echo "Commented on: $ITEM"
+    else
+        echo "Failed to comment on: $ITEM" >&2
+        FAILED=1
     fi
 done <<< "$ITEMS"
 
@@ -71,8 +77,8 @@ done <<< "$ITEMS"
 # bodies of its comments.
 for NUMBER in $(echo "$DISCUSSIONS" | tr ' ' '\n' | sort -nu); do
     ITEM="discussion #$NUMBER (https://github.com/$REPO/discussions/$NUMBER)"
-    # shellcheck disable=SC2016 # $owner, $name, $number and $endCursor are GraphQL variables, not shell variables.
-    DISCUSSION="$(gh api graphql --paginate -f owner="${REPO%/*}" -f name="${REPO#*/}" -F number="$NUMBER" -f query='
+    # shellcheck disable=SC2016 # $owner, $name, $number, $endCursor, $id and $body are GraphQL variables, not shell variables.
+    if ! DISCUSSION="$(gh api graphql --paginate -f owner="${REPO%/*}" -f name="${REPO#*/}" -F number="$NUMBER" -f query='
         query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
             repository(owner: $owner, name: $name) {
                 discussion(number: $number) {
@@ -83,17 +89,22 @@ for NUMBER in $(echo "$DISCUSSIONS" | tr ' ' '\n' | sort -nu); do
                     }
                 }
             }
-        }' --jq '.data.repository.discussion | .id, .comments.nodes[].body')"
-    if grep -qxF "$BODY" <<< "$DISCUSSION"; then
+        }' --jq '.data.repository.discussion | .id, .comments.nodes[].body')"; then
+        echo "Failed to read comments, skipping: $ITEM" >&2
+        FAILED=1
+    elif grep -qxF "$BODY" <<< "$DISCUSSION"; then
         echo "Already commented, skipping: $ITEM"
     elif [ "${DRY_RUN:-}" = 1 ]; then
         echo "Would comment on: $ITEM"
-    else
-        # shellcheck disable=SC2016 # $id and $body are GraphQL variables, not shell variables.
-        gh api graphql --silent -f id="$(head -n 1 <<< "$DISCUSSION")" -f body="$BODY" -f query='
+    elif gh api graphql --silent -f id="$(head -n 1 <<< "$DISCUSSION")" -f body="$BODY" -f query='
             mutation($id: ID!, $body: String!) {
                 addDiscussionComment(input: {discussionId: $id, body: $body}) { clientMutationId }
-            }'
+            }'; then
         echo "Commented on: $ITEM"
+    else
+        echo "Failed to comment on: $ITEM" >&2
+        FAILED=1
     fi
 done
+
+exit "$FAILED"
