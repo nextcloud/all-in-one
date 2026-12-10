@@ -47,7 +47,7 @@ ITEMS="$(gh api --paginate "repos/$REPO/issues?milestone=$MILESTONE&state=closed
     --jq '.[] | select(.state_reason == "completed" or .pull_request.merged_at != null)
         | select(.pull_request == null or (any(.labels[]; .name == "dependencies") | not))
         | [.number, .html_url, .title,
-           ([(.body // "") | scan("github\\.com/'"$REPO"'/discussions/([0-9]+)")[0]] | join(" "))] | @tsv')"
+           ([(.body // "") | scan("github\\.com/'"$REPO"'/discussions/([0-9]+)"; "i")[0]] | join(" "))] | @tsv')"
 if [ -z "$ITEMS" ]; then
     echo "No completed issues or merged pull requests found in milestone $VERSION." >&2
     exit 1
