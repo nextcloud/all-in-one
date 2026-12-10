@@ -17,7 +17,7 @@ set -eu -o pipefail
 REPO="${GITHUB_REPOSITORY:-nextcloud/all-in-one}"
 
 VERSION="$(gh api "repos/$REPO/releases?per_page=100" \
-    --jq '[.[] | select(.prerelease and (.draft | not) and (.name | endswith(" Beta")))][0].tag_name // empty')"
+    --jq '[.[] | select(.prerelease and (.draft | not) and ((.name // "") | endswith(" Beta")))][0].tag_name // empty')"
 if [ -z "$VERSION" ]; then
     echo "No beta release found." >&2
     exit 1
