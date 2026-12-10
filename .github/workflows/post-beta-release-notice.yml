@@ -14,6 +14,10 @@ permissions:
   pull-requests: write
   discussions: write
 
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   post-notice:
     runs-on: ubuntu-latest
