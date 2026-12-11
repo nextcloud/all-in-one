@@ -19,6 +19,10 @@ ARG SMBCLIENT_SHA256=042465bdde187eb32d4233402f88368426d76c84ab1d076701b6592d6b5
 ENV PHP_MEMORY_LIMIT=512M
 ENV PHP_UPLOAD_LIMIT=1G
 ENV PHP_MAX_TIME=3600
+# Sync this with max db connections and MaxRequestWorkers
+# We don't actually expect so many children but don't want to limit it artificially because people will report issues otherwise.
+# Also children will usually be terminated again after the process is done due to the ondemand setting
+ENV PHP_MAX_CHILDREN=5000
 ENV SOURCE_LOCATION=/usr/src/nextcloud
 ENV REDIS_DB_INDEX=0
 
@@ -283,10 +287,7 @@ RUN set -ex; \
     \
     grep -q '^pm = dynamic' /usr/local/etc/php-fpm.d/www.conf; \
     sed -i 's/^pm = dynamic/pm = ondemand/' /usr/local/etc/php-fpm.d/www.conf; \
-# Sync this with max db connections and MaxRequestWorkers
-# We don't actually expect so many children but don't want to limit it artificially because people will report issues otherwise.
-# Also children will usually be terminated again after the process is done due to the ondemand setting
-    sed -i 's/^pm.max_children =.*/pm.max_children = 5000/' /usr/local/etc/php-fpm.d/www.conf; \
+    sed -i "s/^pm.max_children =.*/pm.max_children = \${PHP_MAX_CHILDREN}/" /usr/local/etc/php-fpm.d/www.conf; \
 # php-fpm runs as www-data via dinit, so the user and group directives are ignored and only log notices
     grep -q '^user = www-data' /usr/local/etc/php-fpm.d/www.conf; \
     grep -q '^group = www-data' /usr/local/etc/php-fpm.d/www.conf; \
