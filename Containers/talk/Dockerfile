@@ -2,7 +2,7 @@
 FROM nats:2.15-scratch AS nats
 FROM eturnal/eturnal:1.12-alpine AS eturnal
 FROM strukturag/nextcloud-spreed-signaling:2.2 AS signaling
-FROM alpine:3.24 AS janus
+FROM alpine:3.25 AS janus
 
 ARG JANUS_VERSION=v1.4.5
 ARG JANUS_COMMIT=adaf80b18c8db4f122b92bec62dc4504d4b54285
@@ -37,7 +37,7 @@ RUN set -ex; \
     grep -q '^[[:space:]]*ws_ip = "127.0.0.1"' /usr/local/etc/janus/janus.transport.websockets.jcfg; \
     sed -i '/^room-1234:/,/^}/d' /usr/local/etc/janus/janus.plugin.videoroom.jcfg
 
-FROM alpine:3.24
+FROM alpine:3.25
 ENV ETURNAL_ETC_DIR="/conf"
 ENV SKIP_CERT_VERIFY=false \
     AIO_LOG_LEVEL=warn
