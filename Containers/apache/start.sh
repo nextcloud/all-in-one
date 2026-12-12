@@ -51,6 +51,8 @@ fi
 # Change the auto_https in case of reverse proxies
 if [ "$APACHE_PORT" != '443' ]; then
     CADDYFILE="$(sed 's|auto_https.*|auto_https off|' /Caddyfile)"
+    # TLS protocols can't be set on the plain http APACHE_PORT listener
+    CADDYFILE="$(echo "$CADDYFILE" | sed '/protocols tls1.3/d')"
 else
     CADDYFILE="$(sed 's|auto_https.*|auto_https disable_redirects|' /Caddyfile)"
 fi
