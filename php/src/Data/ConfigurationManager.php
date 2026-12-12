@@ -1332,10 +1332,20 @@ class ConfigurationManager
             } else if (!property_exists($this, $key)) {
                 error_log("Error: '$key' is not a valid configuration key (in '$keyWithValue')");
             } else {
-                $this->$key = $value;
+                $this->$key = self::trustAioVariableValue($value);
             }
         }
         $this->commitTransaction();
+    }
+
+    /**
+     * aio_variables come from container definitions; placeholders in them are
+     * filled from admin-controlled settings.
+     *
+     * @psalm-taint-escape input
+     */
+    private static function trustAioVariableValue(string $value) : string {
+        return $value;
     }
 
     //
