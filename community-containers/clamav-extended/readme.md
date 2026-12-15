@@ -9,6 +9,7 @@ See https://github.com/nextcloud/all-in-one/tree/main/community-containers#commu
 > [!Warning]
 > - Only use either the official ClamAV container OR this extended one. Running both at the same time is not possible.
 > - Running this container needs about 1GB of additional RAM - like the official ClamAV container as well
+> - This container uses the third-party image `ghcr.io/extremeshok/clamav-unofficial-sigs` with the `latest` tag, which is not built or reviewed by Nextcloud. All files that are uploaded to Nextcloud are sent to it for scanning.
 
 After installation, the [files_antivirus app](https://apps.nextcloud.com/apps/files_antivirus) is automatically downloaded and configured to work with this container. This container is not included in AIO's backup solution because there is nothing that needs to be kept anyway. 
 

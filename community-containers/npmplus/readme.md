@@ -1,6 +1,10 @@
 ## NPMplus
 This container contains a fork of [Nginx Proxy Manager](https://nginxproxymanager.com/), which is a WebUI for nginx. It will also automatically create a config and cert for AIO.
 
+> [!WARNING]
+> - This container uses the host network, so the NPMplus admin interface on port 81 listens on all network interfaces of the host. Make sure that it is not reachable from untrusted networks (note that a host firewall like ufw may need to be configured for that).
+> - NPMplus terminates TLS for Nextcloud and all other configured hosts. Everyone who can log in to the admin interface controls the reverse proxy and can e.g. redirect or read all traffic to Nextcloud. Change the initial password immediately after the first start.
+
 ### Notes
 - This container is incompatible with the [caddy](https://github.com/nextcloud/all-in-one/tree/main/community-containers/caddy) community container. So make sure that you do not enable both at the same time!
 - Make sure that no other service is using port `443 (tcp/upd)` or `81 (tcp)` on your host as otherwise the containers will fail to start. You can check this with `sudo netstat -tulpn | grep "443\|81"` before installing AIO.
