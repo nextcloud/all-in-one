@@ -1,6 +1,9 @@
-#!/bin/bash -ex
+#!/bin/bash
+
+set -e
 
 type {jq,sudo} || { echo "Commands not found. Please install them"; exit 127; }
+set -x
 
 jq -c . ./php/containers.json > /tmp/containers.json
 sed -i 's|aio_services_v1|services|g' /tmp/containers.json
