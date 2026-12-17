@@ -532,7 +532,7 @@ class ConfigurationManager
         if (boolval($this->get('isEuroofficeEnabled', false)) === true) {
             return OfficeSuite::Eurooffice;
         }
-        
+
         // All offices disabled.
         if (
             $this->has('isCollaboraEnabled') && boolval($this->get('isCollaboraEnabled')) === false
@@ -547,7 +547,7 @@ class ConfigurationManager
         ) {
             return OfficeSuite::None;
         }
-        
+
         // Default
         return OfficeSuite::Eurooffice;
     }
@@ -1200,8 +1200,7 @@ class ConfigurationManager
 
     /**
      * Returns the entries that get added to /etc/hosts of all containers started by AIO
-     * The default is `<NC_DOMAIN>:host-gateway` if AIO runs in "normal" mode, which means that
-     * domain name is set, and either the apache port is 443 or the caddy community container is enabled.
+     * The default is `<NC_DOMAIN>:host-gateway` if the domain is a deSEC domain and the caddy community container is enabled.
      * That way the containers can reach the public domain via the host (e.g. if hairpin NAT is not available).
      * This can be overridden with AIO_EXTRA_HOSTS env variable, a string with comma separated host:ip mappings.
      * Setting it to an empty string disables the default entry.
@@ -1212,7 +1211,7 @@ class ConfigurationManager
         if (is_string($extraHosts)) {
             return array_values(array_unique(array_filter(explode(',', $extraHosts))));
         }
-        if ($this->domain !== '' && ($this->apachePort === '443' || in_array('caddy', $this->aioCommunityContainers, true))) {
+        if ($this->isDesecDomain() && in_array('caddy', $this->aioCommunityContainers, true)) {
             return [$this->domain . ':host-gateway'];
         }
         return [];
@@ -1282,13 +1281,13 @@ class ConfigurationManager
                 if (is_string($fileContents)) {
                     apcu_add($filePath, $fileContents);
                 }
-            } 
+            }
             $json = is_string($fileContents) ? json_decode($fileContents, true, 512, JSON_THROW_ON_ERROR) : false;
             if(is_array($json) && is_array($json['aio_services_v1'])) {
                 foreach ($json['aio_services_v1'] as $service) {
                     $documentation = is_string($service['documentation']) ? $service['documentation'] : '';
                     if (is_string($service['display_name'])) {
-                        $cc[$id] = [ 
+                        $cc[$id] = [
                             'id' => $id,
                             'name' => $service['display_name'],
                             'documentation' => $documentation
@@ -1425,7 +1424,7 @@ class ConfigurationManager
             default => $this->getRegisteredSecret($placeholder),
         };
     }
-    
+
     private function booleanize(mixed $value) : bool {
         return in_array($value, [true, 'true'], true);
     }
