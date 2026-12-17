@@ -153,10 +153,14 @@ readonly class DockerController {
     }
 
     public function StartBackupContainerRestore(Request $request, Response $response, array $args) : Response {
+        $parsedBody = $request->getParsedBody();
+        if (!is_array($parsedBody)) {
+            $parsedBody = [];
+        }
         $this->configurationManager->startTransaction();
         $this->configurationManager->backupMode = 'restore';
-        $this->configurationManager->selectedRestoreTime = $request->getParsedBody()['selected_restore_time'] ?? '';
-        $this->configurationManager->restoreExcludePreviews = isset($request->getParsedBody()['restore-exclude-previews']);
+        $this->configurationManager->selectedRestoreTime = $parsedBody['selected_restore_time'] ?? '';
+        $this->configurationManager->restoreExcludePreviews = isset($parsedBody['restore-exclude-previews']);
         $this->configurationManager->commitTransaction();
 
         // Get streaming response start and closure
@@ -216,16 +220,20 @@ readonly class DockerController {
 
     public function StartContainer(Request $request, Response $response, array $args) : Response
     {
+        $parsedBody = $request->getParsedBody();
+        if (!is_array($parsedBody)) {
+            $parsedBody = [];
+        }
         $uri = $request->getUri();
         $host = $uri->getHost();
         $port = $uri->getPort();
-        $path = $request->getParsedBody()['base_path'] ?? '';
+        $path = $parsedBody['base_path'] ?? '';
         if ($port === 8000) {
             error_log('The AIO_URL-port was discovered to be 8000 which is not expected. It is now set to 443.');
             $port = 443;
         }
 
-        if (isset($request->getParsedBody()['install_latest_major'])) {
+        if (isset($parsedBody['install_latest_major'])) {
             $installLatestMajor = self::LATEST_MAJOR_VERSION;
         } else {
             $installLatestMajor = '';
@@ -241,7 +249,7 @@ readonly class DockerController {
         
         // Do not pull container images in case 'bypass_container_update' is set via url params
         // Needed for local testing
-        $pullImage = !isset($request->getParsedBody()['bypass_container_update']);
+        $pullImage = !isset($parsedBody['bypass_container_update']);
         if ($pullImage === false) {
             error_log('WARNING: Not pulling container images. Instead, using local ones.');
         }

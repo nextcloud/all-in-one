@@ -16,90 +16,91 @@ readonly class ConfigurationController {
     }
 
     public function SetConfig(Request $request, Response $response, array $args): Response {
+        $parsedBody = $request->getParsedBody();
+        if (!is_array($parsedBody)) {
+            $parsedBody = [];
+        }
         try {
             $this->configurationManager->startTransaction();
-            if (isset($request->getParsedBody()['domain'])) {
-                $domain = $request->getParsedBody()['domain'] ?? '';
-                $skipDomainValidation = isset($request->getParsedBody()['skip_domain_validation']);
+            if (isset($parsedBody['domain'])) {
+                $domain = $parsedBody['domain'] ?? '';
+                $skipDomainValidation = isset($parsedBody['skip_domain_validation']);
                 $this->configurationManager->setDomain($domain, $skipDomainValidation);
             }
 
-            if (isset($request->getParsedBody()['current-master-password']) || isset($request->getParsedBody()['new-master-password'])) {
-                $currentMasterPassword = $request->getParsedBody()['current-master-password'] ?? '';
-                $newMasterPassword = $request->getParsedBody()['new-master-password'] ?? '';
+            if (isset($parsedBody['current-master-password']) || isset($parsedBody['new-master-password'])) {
+                $currentMasterPassword = $parsedBody['current-master-password'] ?? '';
+                $newMasterPassword = $parsedBody['new-master-password'] ?? '';
                 $this->configurationManager->changeMasterPassword($currentMasterPassword, $newMasterPassword);
             }
 
-            if (isset($request->getParsedBody()['borg_backup_host_location']) || isset($request->getParsedBody()['borg_remote_repo'])) {
-                $location = $request->getParsedBody()['borg_backup_host_location'] ?? '';
-                $borgRemoteRepo = $request->getParsedBody()['borg_remote_repo'] ?? '';
+            if (isset($parsedBody['borg_backup_host_location']) || isset($parsedBody['borg_remote_repo'])) {
+                $location = $parsedBody['borg_backup_host_location'] ?? '';
+                $borgRemoteRepo = $parsedBody['borg_remote_repo'] ?? '';
                 $this->configurationManager->setBorgLocationVars($location, $borgRemoteRepo);
             }
 
-            if (isset($request->getParsedBody()['borg_restore_host_location']) || isset($request->getParsedBody()['borg_restore_remote_repo']) || isset($request->getParsedBody()['borg_restore_password'])) {
-                $restoreLocation = $request->getParsedBody()['borg_restore_host_location'] ?? '';
-                $borgRemoteRepo = $request->getParsedBody()['borg_restore_remote_repo'] ?? '';
-                $borgPassword = $request->getParsedBody()['borg_restore_password'] ?? '';
+            if (isset($parsedBody['borg_restore_host_location']) || isset($parsedBody['borg_restore_remote_repo']) || isset($parsedBody['borg_restore_password'])) {
+                $restoreLocation = $parsedBody['borg_restore_host_location'] ?? '';
+                $borgRemoteRepo = $parsedBody['borg_restore_remote_repo'] ?? '';
+                $borgPassword = $parsedBody['borg_restore_password'] ?? '';
                 $this->configurationManager->setBorgRestoreLocationVarsAndPassword($restoreLocation, $borgRemoteRepo, $borgPassword);
             }
 
-            if (isset($request->getParsedBody()['daily_backup_time'])) {
-                if (isset($request->getParsedBody()['automatic_updates'])) {
+            if (isset($parsedBody['daily_backup_time'])) {
+                if (isset($parsedBody['automatic_updates'])) {
                     $enableAutomaticUpdates = true;
                 } else {
                     $enableAutomaticUpdates = false;
                 }
-                if (isset($request->getParsedBody()['success_notification'])) {
+                if (isset($parsedBody['success_notification'])) {
                     $successNotification = true;
                 } else {
                     $successNotification = false;
                 }
-                $dailyBackupTime = $request->getParsedBody()['daily_backup_time'] ?? '';
-                $backupWeekday = $request->getParsedBody()['backup_weekday'] ?? '0';
+                $dailyBackupTime = $parsedBody['daily_backup_time'] ?? '';
+                $backupWeekday = $parsedBody['backup_weekday'] ?? '0';
                 $this->configurationManager->setDailyBackupTime($dailyBackupTime, $enableAutomaticUpdates, $successNotification, $backupWeekday);
             }
 
-            if (isset($request->getParsedBody()['delete_daily_backup_time'])) {
+            if (isset($parsedBody['delete_daily_backup_time'])) {
                 $this->configurationManager->deleteDailyBackupTime();
             }
 
-            if (isset($request->getParsedBody()['additional_backup_directories'])) {
-                $additionalBackupDirectories = $request->getParsedBody()['additional_backup_directories'] ?? '';
+            if (isset($parsedBody['additional_backup_directories'])) {
+                $additionalBackupDirectories = $parsedBody['additional_backup_directories'] ?? '';
                 $this->configurationManager->setAdditionalBackupDirectories($additionalBackupDirectories);
             }
 
-            if (isset($request->getParsedBody()['delete_timezone'])) {
+            if (isset($parsedBody['delete_timezone'])) {
                 $this->configurationManager->deleteTimezone();
             }
 
-            if (isset($request->getParsedBody()['timezone'])) {
-                $timezone = $request->getParsedBody()['timezone'] ?? '';
+            if (isset($parsedBody['timezone'])) {
+                $timezone = $parsedBody['timezone'] ?? '';
                 $this->configurationManager->timezone = $timezone;
             }
 
-            if (isset($request->getParsedBody()['options-form'])) {
-                if (isset($request->getParsedBody()['office_suite_choice'])) {
-                    $inputValue = strval($request->getParsedBody()['office_suite_choice'] ?? '');
+            if (isset($parsedBody['options-form'])) {
+                if (isset($parsedBody['office_suite_choice'])) {
+                    $inputValue = strval($parsedBody['office_suite_choice'] ?? '');
                     $officeSuite = OfficeSuite::tryFrom($inputValue) ?? OfficeSuite::None;
                     $this->configurationManager->officeSuite = $officeSuite;
                 }
-                $this->configurationManager->isClamavEnabled = isset($request->getParsedBody()['clamav']);
-                $this->configurationManager->isTalkEnabled = isset($request->getParsedBody()['talk']);
-                $this->configurationManager->isTalkRecordingEnabled = isset($request->getParsedBody()['talk-recording']);
-                $this->configurationManager->isImaginaryEnabled = isset($request->getParsedBody()['imaginary']);
-                $this->configurationManager->isFulltextsearchEnabled = isset($request->getParsedBody()['fulltextsearch']);
-                $this->configurationManager->isDockerSocketProxyEnabled = isset($request->getParsedBody()['docker-socket-proxy']);
-                $this->configurationManager->isHarpEnabled = isset($request->getParsedBody()['harp']);
-                $this->configurationManager->isWhiteboardEnabled = isset($request->getParsedBody()['whiteboard']);
+                $this->configurationManager->isClamavEnabled = isset($parsedBody['clamav']);
+                $this->configurationManager->isTalkEnabled = isset($parsedBody['talk']);
+                $this->configurationManager->isTalkRecordingEnabled = isset($parsedBody['talk-recording']);
+                $this->configurationManager->isImaginaryEnabled = isset($parsedBody['imaginary']);
+                $this->configurationManager->isFulltextsearchEnabled = isset($parsedBody['fulltextsearch']);
+                $this->configurationManager->isDockerSocketProxyEnabled = isset($parsedBody['docker-socket-proxy']);
+                $this->configurationManager->isHarpEnabled = isset($parsedBody['harp']);
+                $this->configurationManager->isWhiteboardEnabled = isset($parsedBody['whiteboard']);
             }
 
-            if (isset($request->getParsedBody()['community-form'])) {
+            if (isset($parsedBody['community-form'])) {
                 $cc = $this->configurationManager->listAvailableCommunityContainers();
                 $enabledCC = [];
-                /**
-                 * @psalm-suppress PossiblyNullIterator
-                 */
-                foreach ($request->getParsedBody() as $item) {
+                foreach ($parsedBody as $item) {
                     if (array_key_exists($item , $cc)) {
                         $enabledCC[] = $cc[$item]['id'];
                     }
@@ -107,21 +108,21 @@ readonly class ConfigurationController {
                 $this->configurationManager->aioCommunityContainers = $enabledCC;
             }
 
-            if (isset($request->getParsedBody()['delete_collabora_dictionaries'])) {
+            if (isset($parsedBody['delete_collabora_dictionaries'])) {
                 $this->configurationManager->deleteCollaboraDictionaries();
             }
 
-            if (isset($request->getParsedBody()['collabora_dictionaries'])) {
-                $collaboraDictionaries = $request->getParsedBody()['collabora_dictionaries'] ?? '';
+            if (isset($parsedBody['collabora_dictionaries'])) {
+                $collaboraDictionaries = $parsedBody['collabora_dictionaries'] ?? '';
                 $this->configurationManager->collaboraDictionaries = $collaboraDictionaries;
             }
 
-            if (isset($request->getParsedBody()['delete_collabora_additional_options'])) {
+            if (isset($parsedBody['delete_collabora_additional_options'])) {
                 $this->configurationManager->deleteAdditionalCollaboraOptions();
             }
 
-            if (isset($request->getParsedBody()['collabora_additional_options'])) {
-                $additionalCollaboraOptions = $request->getParsedBody()['collabora_additional_options'] ?? '';
+            if (isset($parsedBody['collabora_additional_options'])) {
+                $additionalCollaboraOptions = $parsedBody['collabora_additional_options'] ?? '';
                 $this->configurationManager->collaboraAdditionalOptions = $additionalCollaboraOptions;
             }
 

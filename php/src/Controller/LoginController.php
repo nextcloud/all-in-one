@@ -18,12 +18,16 @@ readonly class LoginController {
     }
 
     public function TryLogin(Request $request, Response $response, array $args) : Response {
+        $parsedBody = $request->getParsedBody();
+        if (!is_array($parsedBody)) {
+            $parsedBody = [];
+        }
         $isLoginAllowed = $this->dockerActionManager->isLoginAllowed();
         if (!$isLoginAllowed && !$this->authManager->IsLoginUnblockedForSession()) {
             // The form is stale (e.g. the unblocking expired): forms.js reloads the page on this status, which then shows the blocked login.
             return $response->withStatus(403);
         }
-        $password = $request->getParsedBody()['password'] ?? '';
+        $password = $parsedBody['password'] ?? '';
         // Reject empty passwords
         if ($password === '') {
             return $response->withStatus(403);
