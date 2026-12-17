@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:latest
-FROM golang:1.27-alpine3.24 AS go
+FROM golang:1.27-alpine3.25 AS go
 
 ENV WATCHTOWER_COMMIT_HASH=a483c5f3d16a2bdfd3f4432f0a51baa76aa0b7b3	
 

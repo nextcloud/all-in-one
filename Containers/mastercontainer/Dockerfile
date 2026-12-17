@@ -8,8 +8,8 @@ FROM caddy:2.11-alpine AS caddy
 # Composer is needed to install the php dependencies
 FROM composer:2.11 AS composer
 
-# From https://github.com/docker-library/php/blob/master/8.5/alpine3.24/fpm/Dockerfile
-FROM php:8.5-fpm-alpine3.24
+# From https://github.com/docker-library/php/blob/master/8.5/alpine3.25/fpm/Dockerfile
+FROM php:8.5-fpm-alpine3.25
 
 ARG APCU_VERSION=5.1.28
 ARG APCU_SHA256=0e60ba9d0fa4021c57a70c071f3d8f71de236275d084e560d5959fec4edd8c32
