@@ -43,7 +43,7 @@ spec:
               value: "{{ .Values.IMAGINARY_SECRET }}"
             - name: TZ
               value: "{{ .Values.TIMEZONE }}"
-          image: ghcr.io/nextcloud-releases/aio-imaginary:20261202_125732
+          image: ghcr.io/nextcloud-releases/aio-imaginary:20261217_100404
           readinessProbe:
             exec:
               command:

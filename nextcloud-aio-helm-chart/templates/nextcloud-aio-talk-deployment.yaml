@@ -59,7 +59,7 @@ spec:
               value: "{{ .Values.TURN_SECRET }}"
             - name: TZ
               value: "{{ .Values.TIMEZONE }}"
-          image: ghcr.io/nextcloud-releases/aio-talk:20261202_125732
+          image: ghcr.io/nextcloud-releases/aio-talk:20261217_100404
           readinessProbe:
             exec:
               command:

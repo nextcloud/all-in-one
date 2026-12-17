@@ -50,7 +50,7 @@ spec:
               value: https://{{ .Values.NC_DOMAIN }}
             - name: TZ
               value: "{{ .Values.TIMEZONE }}"
-          image: ghcr.io/nextcloud-releases/aio-harp:20261202_125732
+          image: ghcr.io/nextcloud-releases/aio-harp:20261217_100404
           readinessProbe:
             exec:
               command:
