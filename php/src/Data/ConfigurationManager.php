@@ -1200,16 +1200,10 @@ class ConfigurationManager
 
     /**
      * Returns the entries that get added to /etc/hosts of all containers started by AIO
-     * The default is `<NC_DOMAIN>:host-gateway` if AIO runs in "normal" mode, which means that
-     * domain name is set, and either the apache port is 443 or the caddy community container is enabled, and that
-     * there is no specific ip binding defined for the ingress http container via the APACHE_IP_BINDING env var.
+     * The default is `<NC_DOMAIN>:host-gateway` if the domain is a deSEC domain and the caddy community container is enabled.
      * That way the containers can reach the public domain via the host (e.g. if hairpin NAT is not available).
      * This can be overridden with AIO_EXTRA_HOSTS env variable, a string with comma separated host:ip mappings.
      * Setting it to an empty string disables the default entry.
-     * Rationale for checking APACHE_IP_BINDING: if it is set, we assume that there might be a reverse proxy in front of
-     * the AIO ingress http container, possibly terminating https, in which case the correct ip address to use is
-     * not the one matching `host-gateway`, and the user has to either set up a working dns resolution for NC_DOMAIN or
-     * pass in a value via `AIO_EXTRA_HOSTS=<NC_DOMAIN>:<ip.address>`
      * @return list<string>
      */
     public function getExtraHosts() : array {
@@ -1217,8 +1211,7 @@ class ConfigurationManager
         if (is_string($extraHosts)) {
             return array_values(array_unique(array_filter(explode(',', $extraHosts))));
         }
-
-        if ($this->domain !== '' && $this->apacheIpBinding == '' &&  ($this->apachePort === '443' || in_array('caddy', $this->aioCommunityContainers, true))) {
+        if ($this->isDesecDomain() && in_array('caddy', $this->aioCommunityContainers, true)) {
             return [$this->domain . ':host-gateway'];
         }
         return [];
