@@ -10,6 +10,7 @@ RUN set -ex; \
 LABEL com.centurylinklabs.watchtower.enable="false" \
     wud.watch="false" \
     dockhand.update="false" \
+    dev.dozzle.update="check" \
     org.opencontainers.image.title="Nextcloud AppAPI HARP for Nextcloud AIO" \
     org.opencontainers.image.description="Nextcloud AppAPI HARP for Nextcloud All-in-One" \
     org.opencontainers.image.url="https://github.com/nextcloud/all-in-one" \

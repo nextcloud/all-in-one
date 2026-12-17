@@ -54,6 +54,13 @@ test('Initial setup', async ({ page: setupPage, browser }) => {
   await expect(containersPage.getByRole('link', { name: 'Open your Nextcloud ↗' })).toBeVisible({ timeout: 3 * 60 * 1000 });
   await expect(containersPage.getByRole('link', { name: 'Open your Nextcloud ↗' })).toHaveAttribute('href', 'https://example.com');
 
+  // AIO updates its containers itself, so Dozzle may only report available updates for them
+  const aioContainers = await getFromDockerApi('/containers/json?filters=' + encodeURIComponent(JSON.stringify({ label: ['com.docker.compose.project=nextcloud-aio'] })));
+  expect(aioContainers.length).toBeGreaterThan(0);
+  for (const container of aioContainers) {
+    expect(container.Labels['dev.dozzle.update'], container.Names[0]).toBe('check');
+  }
+
   // While Nextcloud is running, the direct login is blocked...
   const blockedPage = await (await browser.newContext()).newPage();
   await blockedPage.goto('./login');
@@ -237,16 +244,20 @@ test('Log in via token-unblocked login form', async ({ page: containersPage, bro
   await expect(preferredPage.locator('#master-password')).toHaveCount(0);
 });
 
-// The private key only lives in the environment of the Nextcloud container, so read it via the Docker API.
-async function getUnblockLoginPrivateKey() {
+async function getFromDockerApi(path) {
   const body = await new Promise((resolve, reject) => {
-    request({ socketPath: '/var/run/docker.sock', path: '/containers/nextcloud-aio-nextcloud/json' }, res => {
+    request({ socketPath: '/var/run/docker.sock', path }, res => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => resolve(data));
     }).on('error', reject).end();
   });
-  const env = JSON.parse(body).Config.Env;
+  return JSON.parse(body);
+}
+
+// The private key only lives in the environment of the Nextcloud container, so read it via the Docker API.
+async function getUnblockLoginPrivateKey() {
+  const env = (await getFromDockerApi('/containers/nextcloud-aio-nextcloud/json')).Config.Env;
   return env.find(e => e.startsWith('AIO_UNBLOCK_LOGIN_PRIVATE_KEY=')).split('=')[1];
 }
 
