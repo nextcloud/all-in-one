@@ -2,6 +2,9 @@
 
 set -e
 
+BASEDIR=$(realpath "$(dirname "$0")/..")
+cd "$BASEDIR"
+
 type {jq,sudo} || { echo "Commands not found. Please install them"; exit 127; }
 set -x
 
