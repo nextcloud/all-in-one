@@ -276,6 +276,7 @@ https://your-domain-that-points-to-this-server.tld:8443
     - [How to overwrite the local DNS resolution for some domains or add extra hosts to the containers?](#how-to-overwrite-the-local-dns-resolution-for-some-domains-or-add-extra-hosts-to-the-containers)
     - [How to skip the domain validation?](#how-to-skip-the-domain-validation)
     - [How to resolve firewall problems with Fedora Linux, RHEL OS, CentOS, SUSE Linux and others?](#how-to-resolve-firewall-problems-with-fedora-linux-rhel-os-centos-suse-linux-and-others)
+    - [How to configure ufw (or another host firewall) for AIO?](#how-to-configure-ufw-or-another-host-firewall-for-aio)
     - [What can I do to fix the internal or reserved ip-address error?](#what-can-i-do-to-fix-the-internal-or-reserved-ip-address-error)
     - [How to adjust the MTU size of the docker network](#how-to-adjust-the-mtu-size-of-the-docker-network)
 - [Infrastructure](#infrastructure)
@@ -389,6 +390,8 @@ Only those (if you access the Mastercontainer Interface internally via port 8080
 - `443/UDP` if you want to enable http3 for the Apache container
 - `3478/TCP` and `3478/UDP` for the Talk container
 
+If you use ufw (or another firewall) on the server itself, see [How to configure ufw (or another host firewall) for AIO?](#how-to-configure-ufw-or-another-host-firewall-for-aio)
+
 ### Explanation of used ports
 - `8080/TCP`: Mastercontainer Interface with self-signed certificate (works always, also if only access via IP-address is possible, e.g. `https://ip.address.of.this.server:8080/`) ⚠️ **Important:** do always use an ip-address if you access this port and not a domain as HSTS might block access to it later! (It is also expected that this port uses a self-signed certificate due to security concerns which you need to accept in your browser)
 - `80/TCP`: redirects to Nextcloud (is used for getting the certificate via ACME http-challenge for the Mastercontainer)
@@ -494,6 +497,20 @@ sudo systemctl restart firewalld docker
 Afterwards it should work.<br>
 
 See https://dev.to/ozorest/fedora-32-how-to-solve-docker-internal-network-issue-22me for more details on this. This limitation is even mentioned on the official firewalld website: https://firewalld.org/#who-is-using-it
+
+### How to configure ufw (or another host firewall) for AIO?
+If ufw blocks incoming traffic on port 443 on the server, Nextcloud is not able to reach itself via its domain. This results in e.g. Talk signaling timeouts and a very slow admin overview. To fix this, allow port 443 in ufw:
+```
+sudo ufw allow 443/tcp
+```
+
+This is needed if all of the following apply:
+- ufw is enabled and blocks incoming traffic by default (`sudo ufw status verbose` shows `deny (incoming)`)
+- `APACHE_PORT` is not set or set to `443`, or the caddy community container is enabled
+- `APACHE_IP_BINDING` is not set (or set to `0.0.0.0`)
+- `AIO_EXTRA_HOSTS` is not set
+
+The reason: since AIO v15.2.0 ([#8787](https://github.com/nextcloud/all-in-one/pull/8787)), the containers by default resolve your Nextcloud domain to the docker host (see [`AIO_EXTRA_HOSTS`](#how-to-overwrite-the-local-dns-resolution-for-some-domains-or-add-extra-hosts-to-the-containers)), and these connections from the containers to the host pass through ufw. Connections from the internet to the published ports (e.g. 443 and 3478) are not affected, since docker forwards them before they reach ufw, so you don't need ufw rules for them.
 
 ### What can I do to fix the internal or reserved ip-address error?
 If you get an error during the domain validation which states that your ip-address is an internal or reserved ip-address, you can fix this by first making sure that your domain indeed has the correct public ip-address that points to the server and then adding `--add-host yourdomain.com:<public-ip-address>` to the docker run command of the mastercontainer (but before the last line `ghcr.io/nextcloud-releases/all-in-one:latest`! If it was started already, you will need to stop the mastercontainer, remove it (no data will be lost) and recreate it using the docker run command that you initially used) which will allow the domain validation to work correctly. And so that you know: even if the `A` record of your domain should change over time, this is no problem since the mastercontainer will not make any attempt to access the chosen domain after the initial domain validation.
