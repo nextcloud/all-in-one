@@ -4,6 +4,9 @@ import { createPrivateKey, sign } from 'node:crypto'
 import { request } from 'node:http'
 import { logInToContainersPage } from './helpers.js';
 
+// The tests build on each other, so skip the remaining ones once one fails
+test.describe.configure({ mode: 'serial' });
+
 test('Initial setup', async ({ page: setupPage, browser }) => {
   test.setTimeout(10 * 60 * 1000)
 
