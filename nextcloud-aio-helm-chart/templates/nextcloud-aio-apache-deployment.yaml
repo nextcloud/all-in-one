@@ -70,7 +70,7 @@ spec:
               value: "{{ .Values.TIMEZONE }}"
             - name: WHITEBOARD_HOST
               value: nextcloud-aio-whiteboard
-          image: ghcr.io/nextcloud-releases/aio-apache:20261217_165717
+          image: ghcr.io/nextcloud-releases/aio-apache:20261218_164617
           readinessProbe:
             exec:
               command:
