@@ -20,7 +20,7 @@ services:
       '
 
   app-base:
-    image: ghcr.io/nextcloud-releases/all-in-one:develop${ARM64_SUFFIX-}
+    image: ghcr.io/nextcloud-releases/all-in-one:latest-candidate${ARM64_SUFFIX-}
     pull_policy: always # Always pull so we don't risk to run into the "Update for mastercontainer" page.
     init: true
     restart: always
