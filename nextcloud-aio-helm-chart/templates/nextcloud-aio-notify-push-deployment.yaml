@@ -44,7 +44,7 @@ spec:
               value: nextcloud-aio-nextcloud
             - name: TZ
               value: "{{ .Values.TIMEZONE }}"
-          image: ghcr.io/nextcloud-releases/aio-notify-push:20261217_165717
+          image: ghcr.io/nextcloud-releases/aio-notify-push:20261218_164617
           readinessProbe:
             exec:
               command:
