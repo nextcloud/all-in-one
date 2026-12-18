@@ -156,6 +156,15 @@ connectionsperhost = 8
 # certificates.
 #skipverify = false
 
+# The issuer ("iss") of tokens sent by clients (e.g. "hello" version 2.0 or
+# federation auth tokens) must belong to the same backend as the url the client
+# is authenticating against. If set to "true", tokens with a different issuer
+# will be accepted and only a warning will be logged. This can be used as a
+# workaround for Nextcloud instances that send an issuer that is not configured
+# as backend url (e.g. "http" instead of "https" if "overwriteprotocol" is not
+# set correctly) and should only be enabled until the instance is fixed.
+#skipissuercheck = false
+
 # For backendtype "static":
 # Backend configurations as defined in the "[backend]" section above. The
 # section names must match the ids used in "backends" above.
@@ -223,6 +232,12 @@ connectionsperhost = 8
 
 # List of IP addresses / subnets to filter from candidates received by clients.
 #blockedcandidates = 1.2.3.0/24
+
+# For type "janus": time in seconds subscribers stay on a lower simulcast
+# substream after Janus fell back to it because the higher one stopped.
+# Set to 0 to switch back as soon as the higher substream returns.
+# Defaults to 10 seconds.
+#simulcasthold = 10
 
 # For type "proxy": timeout in seconds for requests to the proxy server.
 #proxytimeout = 2
