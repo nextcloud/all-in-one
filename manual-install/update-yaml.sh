@@ -1,6 +1,64 @@
-#!/bin/bash -ex
+#!/bin/bash
 
-type {jq,sudo} || { echo "Commands not found. Please install them"; exit 127; }
+set -e
+
+BASEDIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$BASEDIR"
+
+if [ "$(uname)" != "Linux" ] || ! command -v apt-get > /dev/null; then
+    echo "This script only runs on Debian or Ubuntu Linux systems!"
+    echo "If you have 'docker' installed, you can run 'docker run --rm -it -v \"$BASEDIR:/app\" -w /app docker.io/library/ubuntu:latest bash manual-install/$(basename "$0")'"
+    exit 1
+fi
+
+# apt only knows the python-variant of yq, but we want the go-variant.
+# We don't use snap, because that doesn't work in containers.
+YQ_VERSION="v4.55.1"
+case "$(uname -m)" in
+    x86_64)
+        YQ_ARCH="amd64"
+        YQ_SHA256="6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9"
+        ;;
+    aarch64)
+        YQ_ARCH="arm64"
+        YQ_SHA256="69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9"
+        ;;
+    *)
+        echo "Unsupported CPU architecture: $(uname -m)"
+        exit 1
+        ;;
+esac
+
+MISSING_PACKAGES=()
+for tool in jq curl; do
+    command -v "$tool" > /dev/null || MISSING_PACKAGES+=("$tool")
+done
+
+if [ "${#MISSING_PACKAGES[@]}" -gt 0 ]; then
+    if [ "$GITHUB_ACTIONS" != "true" ] && [ ! -f /.dockerenv ] && [ ! -f /run/.containerenv ]; then
+        read -r -p "The following packages are missing and will be installed via apt-get: ${MISSING_PACKAGES[*]}. Continue? [y/N] " answer || true
+        if [ "$answer" != "y" ] && [ "$answer" != "Y" ]; then
+            echo "Aborting."
+            exit 1
+        fi
+    fi
+
+    SUDO=""
+    if [ "$(id -u)" -ne 0 ]; then
+        SUDO="sudo"
+    fi
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qy
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -qy "${MISSING_PACKAGES[@]}"
+fi
+
+YQ_DIR="$(mktemp -d)"
+trap 'rm -rf "$YQ_DIR"' EXIT
+YQ="$YQ_DIR/yq"
+curl -fsSL -o "$YQ" "https://github.com/mikefarah/yq/releases/download/$YQ_VERSION/yq_linux_$YQ_ARCH"
+echo "$YQ_SHA256  $YQ" | sha256sum --check --quiet
+chmod +x "$YQ"
+
+set -x
 
 jq -c . ./php/containers.json > /tmp/containers.json
 sed -i 's|aio_services_v1|services|g' /tmp/containers.json
@@ -30,9 +88,8 @@ OUTPUT="$(echo "$OUTPUT" | jq 'del(.services[] | select(.container_name == "next
 OUTPUT="$(echo "$OUTPUT" | jq '.services[] |= if has("depends_on") then .depends_on |= if contains(["nextcloud-aio-docker-socket-proxy"]) then del(.[index("nextcloud-aio-docker-socket-proxy")]) else . end else . end')"
 OUTPUT="$(echo "$OUTPUT" | jq '.services[] |= if has("depends_on") then .depends_on |= map({ (.): { "condition": "service_started", "required": false } }) else . end' | jq '.services[] |= if has("depends_on") then .depends_on |= reduce .[] as $item ({}; . + $item) else . end')"
 
-sudo snap install yq
 mkdir -p ./manual-install
-echo "$OUTPUT" | yq -P > ./manual-install/containers.yml
+echo "$OUTPUT" | "$YQ" -P > ./manual-install/containers.yml
 
 cd manual-install || exit
 sed -i "s|'||g" containers.yml
@@ -170,5 +227,10 @@ mv containers.yml latest.yml
 sed -i "/image:/s/$/:latest/" latest.yml
 # shellcheck disable=SC2016
 sed -i 's/\( *- \(\w*\)\)=\${\2\}/\1/' latest.yml
+
+# When run as root (e.g. in a container), hand the generated files to the owner of the checkout.
+if [ "$(id -u)" -eq 0 ]; then
+    chown --reference=. latest.yml sample.conf
+fi
 
 set +ex
