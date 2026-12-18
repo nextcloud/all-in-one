@@ -78,12 +78,15 @@ if [ "$AUTOMATIC_UPDATES" = 1 ]; then
 fi
 
 # Update container images to reduce downtime later on
-image_pull_failures=""
+image_pull_failed=0
 if [ "$AUTOMATIC_UPDATES" = 1 ]; then
     echo "Updating container images..."
-    if ! pull_output=$(su-exec www-data php /var/www/docker-aio/php/src/Cron/PullContainerImages.php); then
-        image_pull_failures=${pull_output:-"See the mastercontainer log for details."}
-        printf 'Container image pull failed!\n%s\n' "$image_pull_failures" >&2
+    # Keep the Docker errors until Nextcloud is running again.
+    IMAGE_PULL_REPORT=$(su-exec www-data mktemp)
+    export IMAGE_PULL_REPORT
+    trap 'rm -f "$IMAGE_PULL_REPORT"' EXIT
+    if ! su-exec www-data php /var/www/docker-aio/php/src/Cron/PullContainerImages.php; then
+        image_pull_failed=1
     fi
 fi
 
@@ -129,7 +132,7 @@ rm -f "/mnt/docker-aio-config/data/daily_backup_running"
 
 # Wait for Nextcloud before sending backup or image pull notifications
 if { [ "$AUTOMATIC_UPDATES" = 1 ] || [ "$START_CONTAINERS" = 1 ]; } &&
-    { [ "$DAILY_BACKUP" = 1 ] || [ -n "$image_pull_failures" ]; }; then
+    { [ "$DAILY_BACKUP" = 1 ] || [ "$image_pull_failed" = 1 ]; }; then
     if ! docker ps --format "{{.Names}}" | grep -q "^nextcloud-aio-nextcloud$"; then
         echo "Something seems to be wrong: Nextcloud should be started at this step."
     else
@@ -146,8 +149,8 @@ if { [ "$AUTOMATIC_UPDATES" = 1 ] || [ "$START_CONTAINERS" = 1 ]; } &&
         echo "Sending backup notification..."
         su-exec www-data php /var/www/docker-aio/php/src/Cron/BackupNotification.php
     fi
-    if [ -n "$image_pull_failures" ]; then
-        printf '%s' "$image_pull_failures" | su-exec www-data php /var/www/docker-aio/php/src/Cron/ImagePullNotification.php
+    if [ "$image_pull_failed" = 1 ]; then
+        su-exec www-data php /var/www/docker-aio/php/src/Cron/ImagePullNotification.php
     fi
 fi
 

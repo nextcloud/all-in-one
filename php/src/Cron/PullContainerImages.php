@@ -19,6 +19,11 @@ $dockerController = $container->get(\AIO\Controller\DockerController::class);
 // Pull all containers
 $failures = $dockerController->PullAllContainerImages();
 if ($failures !== []) {
-    fwrite(STDOUT, implode(PHP_EOL, $failures) . PHP_EOL);
+    $message = implode(PHP_EOL, $failures);
+    error_log("Container image pull failed!" . PHP_EOL . $message);
+    $report = getenv('IMAGE_PULL_REPORT');
+    if ($report !== false && $report !== '') {
+        file_put_contents($report, mb_substr($message, 0, 4000));
+    }
     exit(1);
 }
