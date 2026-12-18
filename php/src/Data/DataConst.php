@@ -52,6 +52,13 @@ class DataConst {
         return self::GetDataDirectory() . '/backup_archives.list';
     }
 
+    /**
+     * Transient deSEC state (token renewal and rejection), which is excluded from backups.
+     */
+    public static function GetDesecStateFile() : string {
+        return self::GetDataDirectory() . '/desec_state.json';
+    }
+
     public static function GetSessionDateFile() : string {
         return self::GetDataDirectory() . '/session_date_file';
     }

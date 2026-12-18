@@ -6,11 +6,14 @@ namespace AIO\Desec;
 use AIO\Data\ConfigurationManager;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\TransferException;
+use Psr\Http\Message\ResponseInterface;
 
 class DesecManager {
     private const int MAX_SLUG_ATTEMPTS = 5;
     private const int SLUG_BYTES = 5; // bin2hex → 10-char slug
     private const string SLUG_PATTERN = '/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/';
+    private const string API_TOKEN_NAME = 'Nextcloud AIO';
+    private const int RENEWAL_INTERVAL = 24 * 60 * 60;
 
     private Client $guzzleClient;
 
@@ -80,10 +83,26 @@ class DesecManager {
             $this->createWildcardCname($token, $domain);
         }
 
+        // Everything that needs the broad permissions of the login token is done. Replace it
+        // with a long-lived, minimally privileged API token. The login token stays stored and
+        // valid until the domain is set, so that a failure in between can simply be retried.
+        ['id' => $apiTokenId, 'token' => $apiToken] = $this->createDynDnsToken($token, $domain);
+
         $this->configurationManager->aioCommunityContainers = ["caddy", "dnsmasq"];
-        $this->configurationManager->setDomain($domain, true);
+        try {
+            $this->configurationManager->setDomain($domain, true);
+        } catch (\Exception $e) {
+            $this->deleteTokenOrFail($token, $apiTokenId);
+            throw $e;
+        }
+
+        $this->configurationManager->startTransaction();
+        $this->configurationManager->desecToken = $apiToken;
         // Registration is complete; the stored slug is no longer needed.
         $this->configurationManager->desecSlug = '';
+        $this->configurationManager->commitTransaction();
+
+        $this->logout($token);
         $this->updateIpIfDesecDomain();
 
         return true;
@@ -113,8 +132,12 @@ class DesecManager {
     }
 
     /**
-     * Resolves the deSEC API token to use for domain registration, creating or
+     * Resolves the deSEC token to use for domain registration, creating or
      * logging into an account as needed.
+     *
+     * The token returned here is a *login* token: it carries the permissions domain
+     * registration needs but expires after 7 days, so register() exchanges it for a
+     * long-lived API token (see createDynDnsToken()) once the domain is set up.
      *
      * deSEC's POST /auth/ endpoint does NOT return a token: it replies 202 and
      * emails a verification link. A token can only be obtained from /auth/login/
@@ -366,6 +389,197 @@ class DesecManager {
     }
 
     /**
+     * Creates a long-lived API token scoped to the dynamic-DNS update of $domain.
+     *
+     * Login tokens expire 7 days after creation (or after 1 hour unused) and carry broad
+     * permissions (token management, domain creation and deletion). The DNS record update
+     * that runs every 10 minutes only needs to write the apex A and AAAA records of the
+     * registered domain, so create a dedicated token with deSEC's defaults — no expiry, no
+     * account-level permissions — and restrict it to exactly those two records. The caller
+     * logs the login token out once the new token is stored.
+     *
+     * @return array{id: string, token: string}
+     * @throws \Exception on network failure or an unexpected HTTP response
+     */
+    private function createDynDnsToken(string $loginToken, string $domain): array {
+        $apiToken = $this->createApiToken($loginToken);
+        try {
+            $this->restrictTokenToDynDns($loginToken, $apiToken['id'], $domain);
+        } catch (\Exception $e) {
+            // Do not leave a half-restricted (or unrestricted) token behind.
+            $this->deleteTokenOrFail($loginToken, $apiToken['id']);
+            throw $e;
+        }
+        return $apiToken;
+    }
+
+    /**
+     * Creates a new API token with deSEC's default settings (never expires, may not manage
+     * tokens or create/delete domains). Returns its id and its secret, which deSEC reveals
+     * only once.
+     *
+     * @return array{id: string, token: string}
+     * @throws \Exception on network failure or an unexpected HTTP response
+     */
+    private function createApiToken(string $loginToken): array {
+        try {
+            $res = $this->guzzleClient->post($this->configurationManager->desecApiBase . '/auth/tokens/', [
+                'headers' => ['Authorization' => 'Token ' . $loginToken],
+                'json'    => ['name' => self::API_TOKEN_NAME],
+            ]);
+        } catch (TransferException $e) {
+            throw new \Exception('Could not reach the deSEC API: ' . $e->getMessage());
+        }
+
+        $code = $res->getStatusCode();
+        $body = $res->getBody()->getContents();
+
+        if ($code !== 201) {
+            throw new \Exception('Unexpected response from deSEC while creating an API token (HTTP ' . $code . '): ' . $body);
+        }
+
+        $data  = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        $id    = is_array($data) && isset($data['id']) && is_string($data['id']) ? $data['id'] : '';
+        $token = is_array($data) && isset($data['token']) && is_string($data['token']) ? $data['token'] : '';
+        // The id becomes part of request paths; deSEC token ids are UUIDs, so accept only that shape.
+        if ($token === '' || !preg_match('/^[0-9a-f-]{1,64}$/', $id)) {
+            throw new \Exception('Could not extract the API token from the deSEC response. Please try again.');
+        }
+
+        /** @psalm-taint-escape ssrf */
+        $safeId = $id;
+
+        return ['id' => $safeId, 'token' => $token];
+    }
+
+    /**
+     * Scopes a token to writing the apex A and AAAA records of one domain, which the
+     * dynamic-DNS update needs, and its TXT records, which the Caddy community container
+     * needs for the ACME DNS-01 challenge (_acme-challenge records of the domain and its
+     * subdomains). deSEC requires a default policy (all fields null) before any
+     * specific one; making it deny-by-default turns the token into a restricted one that
+     * cannot touch other records, other domains, or the account.
+     *
+     * @throws \Exception on network failure or an unexpected HTTP response
+     */
+    private function restrictTokenToDynDns(string $loginToken, string $tokenId, string $domain): void {
+        $policies = [
+            ['domain' => null,    'subname' => null, 'type' => null,   'perm_write' => false],
+            ['domain' => $domain, 'subname' => '',   'type' => 'A',    'perm_write' => true],
+            ['domain' => $domain, 'subname' => '',   'type' => 'AAAA', 'perm_write' => true],
+            ['domain' => $domain, 'subname' => null, 'type' => 'TXT',  'perm_write' => true],
+        ];
+
+        foreach ($policies as $policy) {
+            try {
+                $res = $this->guzzleClient->post($this->configurationManager->desecApiBase . '/auth/tokens/' . $tokenId . '/policies/rrsets/', [
+                    'headers' => ['Authorization' => 'Token ' . $loginToken],
+                    'json'    => $policy,
+                ]);
+            } catch (TransferException $e) {
+                throw new \Exception('Could not reach the deSEC API: ' . $e->getMessage());
+            }
+
+            $code = $res->getStatusCode();
+            if ($code !== 201) {
+                throw new \Exception('Unexpected response from deSEC while restricting the API token (HTTP ' . $code . '): ' . $res->getBody()->getContents());
+            }
+        }
+    }
+
+    /**
+     * Deletes a token that AIO created but must not keep, trying twice. If it cannot be
+     * deleted, the user has to do so, since it may not be restricted yet.
+     *
+     * @throws \Exception naming the token when it could not be deleted
+     */
+    private function deleteTokenOrFail(string $loginToken, string $tokenId): void {
+        if ($this->deleteToken($loginToken, $tokenId) || $this->deleteToken($loginToken, $tokenId)) {
+            return;
+        }
+        throw new \Exception(
+            'Setting up the deSEC API token failed, and AIO could not delete the unfinished token again. '
+            . 'Please log in at https://desec.io, delete the token named "' . self::API_TOKEN_NAME . '" with the id '
+            . $tokenId . ' under "Token Management", and try again.'
+        );
+    }
+
+    /**
+     * Deletes a token.
+     *
+     * @return bool whether the token is gone
+     */
+    private function deleteToken(string $loginToken, string $tokenId): bool {
+        try {
+            $res = $this->guzzleClient->delete($this->configurationManager->desecApiBase . '/auth/tokens/' . $tokenId . '/', [
+                'headers' => ['Authorization' => 'Token ' . $loginToken],
+            ]);
+        } catch (TransferException $e) {
+            error_log('Could not delete the deSEC token ' . $tokenId . ': ' . $e->getMessage());
+            return false;
+        }
+
+        $code = $res->getStatusCode();
+        if ($code !== 204) {
+            error_log('Unexpected response from deSEC while deleting token ' . $tokenId . ' (HTTP ' . $code . '): ' . $res->getBody()->getContents());
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Deletes the account's API tokens that AIO created earlier, except $keepTokenId.
+     * Best effort: a leftover token is restricted to the dynDNS update and only logged.
+     */
+    private function deleteOtherAioTokens(string $loginToken, string $keepTokenId): void {
+        try {
+            $res = $this->guzzleClient->get($this->configurationManager->desecApiBase . '/auth/tokens/', [
+                'headers' => ['Authorization' => 'Token ' . $loginToken],
+            ]);
+            $code = $res->getStatusCode();
+            $body = $res->getBody()->getContents();
+            if ($code !== 200) {
+                throw new \Exception('HTTP ' . $code . ': ' . $body);
+            }
+            $tokens = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\Exception $e) {
+            error_log('Could not list the deSEC tokens to delete outdated ones: ' . $e->getMessage());
+            return;
+        }
+
+        foreach (is_array($tokens) ? $tokens : [] as $token) {
+            if (!is_array($token) || ($token['name'] ?? null) !== self::API_TOKEN_NAME
+                || !is_string($token['id'] ?? null) || !preg_match('/^[0-9a-f-]{1,64}$/', $token['id'])
+                || $token['id'] === $keepTokenId) {
+                continue;
+            }
+            /** @psalm-taint-escape ssrf */
+            $tokenId = $token['id'];
+            $this->deleteToken($loginToken, $tokenId);
+        }
+    }
+
+    /**
+     * Invalidates a login token. Best effort: a login token expires on its own within 7 days,
+     * so failing to revoke it early is logged but does not abort the registration.
+     */
+    private function logout(string $loginToken): void {
+        try {
+            $res = $this->guzzleClient->post($this->configurationManager->desecApiBase . '/auth/logout/', [
+                'headers' => ['Authorization' => 'Token ' . $loginToken],
+            ]);
+        } catch (TransferException $e) {
+            error_log('Could not log out of deSEC: ' . $e->getMessage());
+            return;
+        }
+
+        $code = $res->getStatusCode();
+        if ($code < 200 || $code >= 300) {
+            error_log('Unexpected response from deSEC during logout (HTTP ' . $code . '): ' . $res->getBody()->getContents());
+        }
+    }
+
+    /**
      * Registers a dedyn.io domain for the authenticated account.
      * When $slug is empty a random 10-character slug is tried up to MAX_SLUG_ATTEMPTS times.
      *
@@ -534,6 +748,50 @@ class DesecManager {
     }
 
     /**
+     * Replaces the stored token with one the user created at desec.io. The token is only
+     * stored when deSEC accepts a dynamic-DNS update with it, which also brings the DNS
+     * records up to date right away.
+     *
+     * @throws \Exception with a user-facing message when the token is not usable
+     */
+    public function replaceToken(string $token): void {
+        if (!$this->configurationManager->isDesecDomain()) {
+            throw new \Exception('The configured domain is not managed via deSEC.');
+        }
+
+        $token  = trim($token);
+        $domain = $this->configurationManager->domain;
+        if (!preg_match('/^[A-Za-z0-9._~+\/=-]{1,256}$/', $token)) {
+            throw new \Exception('Please enter the token that deSEC showed when you created it.');
+        }
+
+        $myIps = $this->prepareIpUpdate($domain)['ips'] ?? null;
+        if ($myIps === null) {
+            throw new \Exception('Could not determine the public IP address of this server, so the token cannot be tested. Please try again later.');
+        }
+
+        try {
+            $res = $this->sendIpUpdate($domain, $myIps, $token);
+        } catch (\Exception $e) {
+            throw new \Exception('Could not reach deSEC: ' . $e->getMessage());
+        }
+        $status = trim($res->getBody()->getContents());
+
+        if ($res->getStatusCode() === 401) {
+            throw new \Exception('deSEC rejected the token. Please check that it was copied completely.');
+        }
+        if (!$this->isSuccessfulUpdate($res->getStatusCode(), $status)) {
+            throw new \Exception('deSEC did not accept a DNS update for ' . $domain . ' with this token (HTTP '
+                . $res->getStatusCode() . '). Please check that the token belongs to the deSEC account that owns the domain '
+                . 'and that it may write the A, AAAA and TXT records of the domain.');
+        }
+
+        $this->configurationManager->desecToken = $token;
+        $this->configurationManager->desecContainersRestartRecommended = true;
+        $this->recordIpUpdate($domain, $myIps, $status);
+    }
+
+    /**
      * Updates the deSEC dynamic-DNS records with the current public IPs, but only when
      * they differ from what DNS currently answers for the domain.
      *
@@ -542,13 +800,11 @@ class DesecManager {
      * We therefore look up the current public addresses via deSEC's check-IP services
      * and compare them to the domain's A/AAAA records.
      *
-     * Both address families are sent together in one request, each with its current
-     * address. A family whose address could not be determined is sent empty, which
-     * removes the record, if AIO itself published it earlier (e.g. the host lost IPv6).
-     * Otherwise it is sent as 'preserve', so a record that AIO never published (e.g. a
-     * manually added AAAA record while the container has no IPv6 connectivity) is kept.
-     *
      * Does nothing when the configured domain is not a deSEC-managed dedyn.io domain.
+     *
+     * When deSEC rejects the stored token, it is renewed if possible (see renewToken()) and
+     * the update is retried. Since the Caddy community container relies on the token for its
+     * certificates, the token is also checked once a day while no update is needed.
      */
     public function updateIpIfDesecDomain(): void {
         if (!$this->configurationManager->isDesecDomain()) {
@@ -557,14 +813,62 @@ class DesecManager {
 
         $domain = $this->configurationManager->domain;
 
+        $update = $this->prepareIpUpdate($domain);
+        if ($update === null) {
+            error_log('Could not determine the public IP address, skipping the deSEC DNS update for ' . $domain);
+            return;
+        }
+
+        if (!$update['needed']) {
+            $this->checkTokenDaily($domain);
+            return;
+        }
+
+        $myIps = $update['ips'];
+        try {
+            $res = $this->sendIpUpdate($domain, $myIps, $this->configurationManager->desecToken);
+            if ($res->getStatusCode() === 401 && $this->renewToken($domain)) {
+                $res = $this->sendIpUpdate($domain, $myIps, $this->configurationManager->desecToken);
+            }
+            $status = trim($res->getBody()->getContents());
+        } catch (\Exception $e) {
+            error_log('Could not update deSEC DNS record for ' . $domain . ': ' . $e->getMessage());
+            return;
+        }
+
+        if ($res->getStatusCode() === 401) {
+            $this->reportRejectedToken($domain);
+            return;
+        }
+
+        if (!$this->isSuccessfulUpdate($res->getStatusCode(), $status)) {
+            error_log('deSEC IP update for ' . $domain . ' returned unexpected response (HTTP ' . $res->getStatusCode() . '): ' . $status);
+            return;
+        }
+
+        $this->recordIpUpdate($domain, $myIps, $status);
+    }
+
+    /**
+     * Determines what a dynamic-DNS update would send and whether DNS is out of date.
+     *
+     * Both address families are sent together in one request, each with its current
+     * address. A family whose address could not be determined is sent empty, which
+     * removes the record, if AIO itself published it earlier (e.g. the host lost IPv6).
+     * Otherwise it is sent as 'preserve', so a record that AIO never published (e.g. a
+     * manually added AAAA record while the container has no IPv6 connectivity) is kept.
+     *
+     * @return array{ips: array{ipv4: string, ipv6: string}, needed: bool}|null null when no
+     *         public address could be determined
+     */
+    private function prepareIpUpdate(string $domain): ?array {
         $currentIps = [
             'ipv4' => $this->getPublicIp($this->configurationManager->desecCheckIpv4Url, 'v4'),
             'ipv6' => $this->getPublicIp($this->configurationManager->desecCheckIpv6Url, 'v6'),
         ];
 
         if ($currentIps['ipv4'] === null && $currentIps['ipv6'] === null) {
-            error_log('Could not determine the public IP address, skipping the deSEC DNS update for ' . $domain);
-            return;
+            return null;
         }
 
         $publishedFamilies = $this->configurationManager->desecPublishedIpFamilies;
@@ -581,29 +885,23 @@ class DesecManager {
             }
         }
 
-        if (!$needsUpdate) {
-            return;
-        }
+        return ['ips' => $myIps, 'needed' => $needsUpdate];
+    }
 
-        try {
-            $res    = $this->guzzleClient->get($this->configurationManager->desecUpdateUrl, [
-                'query'   => ['hostname' => $domain, 'myipv4' => $myIps['ipv4'], 'myipv6' => $myIps['ipv6']],
-                'headers' => ['Authorization' => 'Token ' . $this->configurationManager->desecToken],
-            ]);
-            $status = trim($res->getBody()->getContents());
-        } catch (\Exception $e) {
-            error_log('Could not update deSEC DNS record for ' . $domain . ': ' . $e->getMessage());
-            return;
-        }
+    private function isSuccessfulUpdate(int $code, string $status): bool {
+        return $code === 200 && (str_starts_with($status, 'good') || str_starts_with($status, 'nochg'));
+    }
 
-        if ($res->getStatusCode() !== 200 || (!str_starts_with($status, 'good') && !str_starts_with($status, 'nochg'))) {
-            error_log('deSEC IP update for ' . $domain . ' returned unexpected response (HTTP ' . $res->getStatusCode() . '): ' . $status);
-            return;
-        }
-
+    /**
+     * Logs a successful dynamic-DNS update and remembers which records AIO published.
+     *
+     * @param array{ipv4: string, ipv6: string} $myIps
+     */
+    private function recordIpUpdate(string $domain, array $myIps, string $status): void {
         error_log('deSEC IP update for ' . $domain . ' (IPv4: ' . ($myIps['ipv4'] === '' ? 'removed' : $myIps['ipv4'])
             . ', IPv6: ' . ($myIps['ipv6'] === '' ? 'removed' : $myIps['ipv6']) . '): ' . $status);
 
+        $publishedFamilies = $this->configurationManager->desecPublishedIpFamilies;
         foreach ($myIps as $family => $sent) {
             if ($sent === '') {
                 $publishedFamilies = array_diff($publishedFamilies, [$family]);
@@ -612,6 +910,30 @@ class DesecManager {
             }
         }
         $this->configurationManager->desecPublishedIpFamilies = array_values(array_unique($publishedFamilies));
+    }
+
+    /**
+     * Checks once a day whether deSEC still accepts the stored token, with a read-only
+     * request, and renews or reports it like a rejected update would.
+     */
+    private function checkTokenDaily(string $domain): void {
+        if (time() - $this->configurationManager->desecTokenCheckedAt < self::RENEWAL_INTERVAL) {
+            return;
+        }
+        $this->configurationManager->desecTokenCheckedAt = time();
+
+        try {
+            $res = $this->guzzleClient->get($this->configurationManager->desecApiBase . '/domains/' . $domain . '/', [
+                'headers' => ['Authorization' => 'Token ' . $this->configurationManager->desecToken],
+            ]);
+        } catch (TransferException $e) {
+            error_log('Could not check the deSEC token for ' . $domain . ': ' . $e->getMessage());
+            return;
+        }
+
+        if ($res->getStatusCode() === 401 && !$this->renewToken($domain)) {
+            $this->reportRejectedToken($domain);
+        }
     }
 
     /**
@@ -689,5 +1011,77 @@ class DesecManager {
         $ip     = $packed === false ? false : inet_ntop($packed);
 
         return $ip === false ? null : $ip;
+    }
+
+    /**
+     * Sends one dynamic-DNS update request.
+     *
+     * @param array{ipv4: string, ipv6: string} $myIps
+     * @throws \Exception on network failure
+     */
+    private function sendIpUpdate(string $domain, array $myIps, string $token): ResponseInterface {
+        return $this->guzzleClient->get($this->configurationManager->desecUpdateUrl, [
+            'query'   => ['hostname' => $domain, 'myipv4' => $myIps['ipv4'], 'myipv6' => $myIps['ipv6']],
+            'headers' => ['Authorization' => 'Token ' . $token],
+        ]);
+    }
+
+    /**
+     * Replaces a stored token that deSEC rejected as invalid (HTTP 401).
+     *
+     * Instances set up before AIO exchanged login tokens for API tokens still hold a login
+     * token, which expires 7 days after it was issued; from then on every DNS update fails.
+     * For an AIO-created account the generated password is stored, so log in again, create
+     * a new API token and delete the ones AIO created before. For an existing account the
+     * user's password was never stored, so the user has to replace the token.
+     *
+     * Renewal is attempted at most once per RENEWAL_INTERVAL, so that a token that deSEC
+     * keeps rejecting neither piles up tokens on the account nor trips deSEC's login rate limit.
+     *
+     * @return bool whether a new token was stored
+     */
+    private function renewToken(string $domain): bool {
+        $email    = $this->configurationManager->desecEmail;
+        $password = $this->configurationManager->desecPassword;
+
+        if ($email === '' || $password === ''
+            || time() - $this->configurationManager->desecTokenRenewalAttemptedAt < self::RENEWAL_INTERVAL) {
+            return false;
+        }
+        $this->configurationManager->desecTokenRenewalAttemptedAt = time();
+
+        try {
+            $loginToken = $this->loginAccount($email, $password);
+            ['id' => $tokenId, 'token' => $token] = $this->createDynDnsToken($loginToken, $domain);
+        } catch (\Exception $e) {
+            error_log('deSEC rejected the stored token for ' . $domain . ' and renewing it failed: ' . $e->getMessage());
+            return false;
+        }
+
+        $this->configurationManager->desecToken = $token;
+        $this->configurationManager->desecContainersRestartRecommended = true;
+        $this->deleteOtherAioTokens($loginToken, $tokenId);
+        $this->logout($loginToken);
+        error_log('deSEC rejected the stored token for ' . $domain . '; replaced it with a new API token.');
+        return true;
+    }
+
+    /**
+     * Records that deSEC rejects the stored token, which the AIO interface then points out.
+     * Logs it only once per token, since the update runs every 10 minutes.
+     */
+    private function reportRejectedToken(string $domain): void {
+        if ($this->configurationManager->isDesecTokenRejected()) {
+            return;
+        }
+        $this->configurationManager->markDesecTokenRejected();
+
+        error_log(
+            'deSEC rejected the stored token for ' . $domain . ', so its DNS records cannot be updated. '
+            . ($this->configurationManager->desecPassword === ''
+                ? 'AIO cannot renew it because the domain was set up with an existing deSEC account. '
+                : 'AIO will try to renew it again in a day. ')
+            . 'See https://github.com/nextcloud/all-in-one#how-to-replace-a-rejected-desec-token for how to replace it manually.'
+        );
     }
 }

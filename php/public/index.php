@@ -109,6 +109,7 @@ $app->post('/api/auth/logout', AIO\Controller\LoginController::class . ':Logout'
 $app->post('/api/configuration', \AIO\Controller\ConfigurationController::class . ':SetConfig');
 $app->post('/api/desec/register', \AIO\Controller\DesecController::class . ':Register');
 $app->post('/api/desec/reset', \AIO\Controller\DesecController::class . ':Reset');
+$app->post('/api/desec/token', \AIO\Controller\DesecController::class . ':ReplaceToken');
 
 // Views
 $app->get('/containers', function (Request $request, Response $response, array $args) use ($container) {
@@ -190,6 +191,8 @@ $app->get('/containers', function (Request $request, Response $response, array $
         'desec_email' => $configurationManager->desecEmail,
         'desec_password' => $configurationManager->desecPassword,
         'is_desec_domain' => $configurationManager->isDesecDomain(),
+        'desec_token_rejected' => $configurationManager->isDesecTokenRejected(),
+        'desec_containers_restart_recommended' => $configurationManager->desecContainersRestartRecommended,
         'desec_account_registered' => $configurationManager->isDesecAccountRegistered(),
         'desec_awaiting_verification' => $configurationManager->isDesecAwaitingVerification(),
     // Do not cache the page as it shows credentials

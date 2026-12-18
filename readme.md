@@ -264,6 +264,7 @@ https://your-domain-that-points-to-this-server.tld:8443
     - [How to run Nextcloud behind a Cloudflare Tunnel?](#how-to-run-nextcloud-behind-a-cloudflare-tunnel)
     - [How to run Nextcloud via Tailscale?](#how-to-run-nextcloud-via-tailscale)
     - [How to get a free domain via deSEC?](#how-to-get-a-free-domain-via-desec)
+    - [How to replace a rejected deSEC token?](#how-to-replace-a-rejected-desec-token)
     - [How to get Nextcloud running using the ACME DNS-challenge?](#how-to-get-nextcloud-running-using-the-acme-dns-challenge)
     - [How to run Nextcloud locally? No domain wanted, or wanting intranet access within your LAN.](#how-to-run-nextcloud-locally-no-domain-wanted-or-wanting-intranet-access-within-your-lan)
     - [Can I use an ip-address for Nextcloud instead of a domain?](#can-i-use-an-ip-address-for-nextcloud-instead-of-a-domain)
@@ -431,6 +432,16 @@ After successful registration:
 - The [Caddy](https://github.com/nextcloud/all-in-one/tree/main/community-containers/caddy) community container is enabled as a reverse proxy.
 - The [dnsmasq](https://github.com/nextcloud/all-in-one/tree/main/community-containers/dnsmasq) community container is enabled so that LAN devices can resolve the domain to the server's local IP. Follow the [dnsmasq documentation](https://github.com/nextcloud/all-in-one/tree/main/community-containers/dnsmasq) for the required router change.
 - The mastercontainer keeps the DNS record up to date automatically when your public IP changes.
+
+### How to replace a rejected deSEC token?
+To keep the DNS records of your `*.dedyn.io` domain up to date, AIO stores a deSEC API token. If deSEC rejects that token, the AIO interface shows a warning and the DNS records are no longer updated when your public IP address changes. If AIO created the deSEC account for you, it checks the token once a day and replaces it automatically if deSEC rejects it, so you only need the steps below if the warning does not disappear. If you registered the domain with your own, existing deSEC account, AIO cannot replace the token itself, because it never stores your password. This mostly affects instances that were set up before AIO switched to long-lived tokens: those still hold a login token, which expires after 7 days.
+
+To replace the token:
+1. Log in at https://desec.io with the email address that AIO shows in the deSEC section of its interface. If AIO created the account, it also shows the password there.
+2. Open the token management, create a new token, and copy its secret value. deSEC shows it only once.
+3. Optionally, restrict the token to what AIO needs: add a default policy without write permission, two policies that allow writing the `A` and the `AAAA` record of your domain, each with an empty subname, and a policy that allows writing `TXT` records of your domain with any subname, which the Caddy community container needs to obtain certificates.
+4. Paste the token into the **New deSEC token** field below the warning in the AIO interface and click **Save deSEC token**. AIO checks the token with deSEC, stores it, and updates the DNS records right away.
+5. Restart the containers in the AIO interface, so that the Caddy community container uses the new token, too.
 
 ### How to get Nextcloud running using the ACME DNS-challenge?
 You can install AIO behind an external reverse proxy where is also documented how to get it running using the ACME DNS-challenge for getting a valid certificate for AIO. See the [reverse proxy documentation](./reverse-proxy.md). (Meant is the `Caddy with ACME DNS-challenge` section). Also see https://github.com/dani-garcia/vaultwarden/wiki/Running-a-private-vaultwarden-instance-with-Let%27s-Encrypt-certs#getting-a-custom-caddy-build for additional docs on this topic.

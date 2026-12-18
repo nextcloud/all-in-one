@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { DESEC_MOCK_URL, logInToContainersPage } from './helpers.js';
+import { DESEC_MOCK_URL, execInMastercontainer, logInToContainersPage, readDesecState, readMastercontainerConfig } from './helpers.js';
 
 // Drives the real AIO interface through the full deSEC "register a free domain" flow
 // against the local mock (php/tests/desec-mock.mjs). The mastercontainer's
@@ -105,4 +105,46 @@ test('deSEC register -> verify -> domain flow', async ({ page: setupPage }) => {
   const update = mockState.updates.find((u) => u.hostname === `${slug}.dedyn.io`);
   expect(update?.myipv4).toBe('203.0.113.10');
   expect(['2001:db8::10', 'preserve']).toContain(update?.myipv6);
+
+  // 7) AIO must not keep the login token (it expires after 7 days and may manage tokens and
+  //    domains). It exchanges it for a long-lived API token and logs the login token out, so
+  //    the account is left with exactly one token: the API token that is stored in AIO's config.
+  const tokensOf = async (address) => {
+    const state = await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json();
+    return state.tokens.filter((t) => t.email === address);
+  };
+  const tokens = await tokensOf(email);
+  expect(tokens.map((t) => t.kind)).toEqual(['api']);
+  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(tokens[0].token);
+  // ... and that token is scoped to what the dynDNS update needs: the apex A and AAAA
+  //     records of the registered domain plus the TXT records Caddy needs for the ACME
+  //     DNS-01 challenge, nothing else (deny-by-default policy first).
+  const dynDnsPolicies = [
+    { domain: null, subname: null, type: null, perm_write: false },
+    { domain: `${slug}.dedyn.io`, subname: '', type: 'A', perm_write: true },
+    { domain: `${slug}.dedyn.io`, subname: '', type: 'AAAA', perm_write: true },
+    { domain: `${slug}.dedyn.io`, subname: null, type: 'TXT', perm_write: true },
+  ];
+  expect(tokens[0].policies).toEqual(dynDnsPolicies);
+
+  // 8) Token renewal: an instance set up before the exchange existed still holds a login token
+  //    that eventually expires. Simulate deSEC rejecting the stored token and the public IP
+  //    changing, then run the periodic IP update: for an AIO-created account the stored
+  //    password allows logging in again, the rejected token is replaced with a fresh API
+  //    token, the outdated AIO token is deleted, and the update is retried with the new token.
+  await fetch(`${DESEC_MOCK_URL}/__control/invalidate-tokens`, { method: 'POST' });
+  await fetch(`${DESEC_MOCK_URL}/__control/clear-records`, { method: 'POST' });
+  const run = await execInMastercontainer(['php', '/var/www/docker-aio/php/src/Cron/UpdateDesecIp.php']);
+  expect(run.exitCode, run.output).toBe(0);
+  const renewed = await tokensOf(email);
+  expect(renewed.map((t) => [t.kind, t.valid])).toEqual([['api', true]]);
+  expect(renewed[0].token).not.toBe(tokens[0].token);
+  expect(renewed[0].policies).toEqual(dynDnsPolicies);
+  expect(readMastercontainerConfig().secrets.DESEC_TOKEN).toBe(renewed[0].token);
+  expect(readDesecState().token_renewal_attempted_at).toBeGreaterThan(0);
+  expect(readDesecState().rejected_token_hash).toBeUndefined();
+  // Caddy still holds the old token, so the interface recommends restarting the containers.
+  expect(readDesecState().containers_restart_recommended).toBe(true);
+  mockState = await (await fetch(`${DESEC_MOCK_URL}/__control/state`)).json();
+  expect(mockState.updates.filter((u) => u.hostname === `${slug}.dedyn.io`)).toHaveLength(2);
 });
