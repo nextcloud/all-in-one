@@ -265,6 +265,14 @@ It needs to be a comma-separated list of 'hostname:ip' entries (the ip can also 
 It is set to '$AIO_EXTRA_HOSTS'."
     exit 1
 fi
+if [ -n "$APACHE_TRUSTED_PROXIES" ]; then
+    if ! echo "$APACHE_TRUSTED_PROXIES" | grep -q '^[0-9a-fA-F.:/ ]\+$'; then
+        print_red "You've set APACHE_TRUSTED_PROXIES but not to an allowed value.
+It needs to be a space separated list of ip-addresses or ip-ranges in CIDR notation.
+It is set to '$APACHE_TRUSTED_PROXIES'."
+        exit 1
+    fi
+fi
 for TALK_BITRATE_VARIABLE in TALK_MAX_STREAM_BITRATE TALK_MAX_SCREEN_BITRATE; do
     TALK_BITRATE="${!TALK_BITRATE_VARIABLE-}"
     # The test builtin parses decimal integers and rejects signed 64-bit overflow.
