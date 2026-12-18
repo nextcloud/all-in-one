@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createPrivateKey, sign } from 'node:crypto'
 import { request } from 'node:http'
 import { logInToContainersPage } from './helpers.js';
@@ -208,6 +208,11 @@ test('Log in via token-unblocked login form', async ({ page: containersPage, bro
   await expect(containersPage.locator('body')).toContainText('The direct login is blocked since Nextcloud is running.');
   await expect(containersPage.locator('#master-password')).toHaveCount(0);
 
+  // After a login, the session deduplicator deletes all other sessions within a few seconds, including ones created in the meantime.
+  // The logged-out session of containersPage disappearing shows when that happened.
+  const staleSessionFile = await getSessionFile(containersPage);
+  expect(existsSync(staleSessionFile)).toBe(true);
+
   // Starting the containers generates a new token, so read it only now
   const { AIO_TOKEN } = readConfig();
   const tokenPage = await (await browser.newContext()).newPage();
@@ -219,6 +224,9 @@ test('Log in via token-unblocked login form', async ({ page: containersPage, bro
   await tokenPage.getByRole('button', { name: 'Log in' }).click();
   await tokenPage.waitForURL('./containers');
   await expect(tokenPage.getByRole('link', { name: 'Open your Nextcloud ↗' })).toBeVisible();
+
+  // Wait for the session deduplicator, so it does not delete the session of signaturePage
+  await expect.poll(() => existsSync(staleSessionFile), { timeout: 10_000 }).toBe(false);
 
   // A signature made with the private key that was handed to the Nextcloud container unblocks the login form
   const signaturePage = await (await browser.newContext()).newPage();
@@ -253,6 +261,11 @@ async function getFromDockerApi(path) {
     }).on('error', reject).end();
   });
   return JSON.parse(body);
+}
+
+async function getSessionFile(page) {
+  const { value } = (await page.context().cookies()).find(cookie => cookie.name === '__Host-Http-PHPSESSID');
+  return `/mnt/docker-aio-config/session/sess_${value}`;
 }
 
 // The private key only lives in the environment of the Nextcloud container, so read it via the Docker API.
