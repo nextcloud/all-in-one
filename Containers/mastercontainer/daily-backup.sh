@@ -78,9 +78,16 @@ if [ "$AUTOMATIC_UPDATES" = 1 ]; then
 fi
 
 # Update container images to reduce downtime later on
+image_pull_failed=0
 if [ "$AUTOMATIC_UPDATES" = 1 ]; then
     echo "Updating container images..."
-    su-exec www-data php /var/www/docker-aio/php/src/Cron/PullContainerImages.php
+    # Keep the Docker errors until Nextcloud is running again.
+    IMAGE_PULL_REPORT=$(su-exec www-data mktemp)
+    export IMAGE_PULL_REPORT
+    trap 'rm -f "$IMAGE_PULL_REPORT"' EXIT
+    if ! su-exec www-data php /var/www/docker-aio/php/src/Cron/PullContainerImages.php; then
+        image_pull_failed=1
+    fi
 fi
 
 # Stop containers if required
@@ -123,10 +130,9 @@ fi
 # Delete the lock file
 rm -f "/mnt/docker-aio-config/data/daily_backup_running"
 
-# Send backup notification
-# shellcheck disable=SC2235
-if [ "$DAILY_BACKUP" = 1 ] && ([ "$AUTOMATIC_UPDATES" = 1 ] || [ "$START_CONTAINERS" = 1 ]); then
-    # Wait for the nextcloud container to start and send if the backup was successful
+# Wait for Nextcloud before sending backup or image pull notifications
+if { [ "$AUTOMATIC_UPDATES" = 1 ] || [ "$START_CONTAINERS" = 1 ]; } &&
+    { [ "$DAILY_BACKUP" = 1 ] || [ "$image_pull_failed" = 1 ]; }; then
     if ! docker ps --format "{{.Names}}" | grep -q "^nextcloud-aio-nextcloud$"; then
         echo "Something seems to be wrong: Nextcloud should be started at this step."
     else
@@ -139,8 +145,13 @@ if [ "$DAILY_BACKUP" = 1 ] && ([ "$AUTOMATIC_UPDATES" = 1 ] || [ "$START_CONTAIN
             fi
         done
     fi
-    echo "Sending backup notification..."
-    su-exec www-data php /var/www/docker-aio/php/src/Cron/BackupNotification.php
+    if [ "$DAILY_BACKUP" = 1 ]; then
+        echo "Sending backup notification..."
+        su-exec www-data php /var/www/docker-aio/php/src/Cron/BackupNotification.php
+    fi
+    if [ "$image_pull_failed" = 1 ]; then
+        su-exec www-data php /var/www/docker-aio/php/src/Cron/ImagePullNotification.php
+    fi
 fi
 
 echo "Daily backup script has finished"
