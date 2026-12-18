@@ -300,6 +300,11 @@ RUN set -ex; \
 # produce a 502.  300 s (5 min) keeps a warm pool through normal sync-client
 # polling cycles while still reclaiming memory during genuinely idle periods.
     sed -i 's/^;*pm.process_idle_timeout\s*=.*/pm.process_idle_timeout = 300s/' /usr/local/etc/php-fpm.d/www.conf; \
+# Sync clients keep workers busy enough that pm.process_idle_timeout rarely
+# reaps them, so memory leaked by PHP extensions and apps accumulates for hours.
+# Recycle each worker after 500 requests to release that memory.
+    grep -q '^;pm.max_requests = ' /usr/local/etc/php-fpm.d/www.conf; \
+    sed -i 's/^;pm.max_requests = .*/pm.max_requests = 500/' /usr/local/etc/php-fpm.d/www.conf; \
 # Set request_terminate_timeout so that PHP-FPM forcibly kills workers that
 # exceed the wall-clock limit.  Without this (default = 0 = disabled) a worker
 # stuck on a slow DB query, a stalled Redis connection, or a hung syscall is
