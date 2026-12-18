@@ -14,10 +14,14 @@ readonly class DesecController {
     }
 
     public function Register(Request $request, Response $response, array $args): Response {
+        $parsedBody = $request->getParsedBody();
+        if (!is_array($parsedBody)) {
+            $parsedBody = [];
+        }
         try {
-            $email    = (string)($request->getParsedBody()['desec_email']    ?? '');
-            $slug     = (string)($request->getParsedBody()['desec_slug']     ?? '');
-            $password = (string)($request->getParsedBody()['desec_password'] ?? '');
+            $email    = (string)($parsedBody['desec_email']    ?? '');
+            $slug     = (string)($parsedBody['desec_slug']     ?? '');
+            $password = (string)($parsedBody['desec_password'] ?? '');
             // register() returns false when a new account was created and we are now awaiting
             // the user's email verification. That is a normal state transition, not an error.
             // The form is submitted from the /desec modal view (an iframe), so redirect back to
