@@ -188,6 +188,8 @@ The process to run Nextcloud AIO behind a reverse proxy has three required steps
 
     </details>
 
+1. The sample configurations allow TLS 1.2 and TLS 1.3 to stay compatible with older clients like the built-in WebDAV client of Windows 10 or Android 9 and older. If all your clients support TLS 1.3, you can restrict your reverse proxy to TLS 1.3 only, e.g. by following the "modern" profile of the [Mozilla SSL Configuration Generator](https://ssl-config.mozilla.org/).
+
 ##### Apache
 
 <details>
