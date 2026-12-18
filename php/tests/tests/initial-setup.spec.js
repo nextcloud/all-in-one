@@ -19,6 +19,12 @@ test('Initial setup', async ({ page: setupPage, browser }) => {
   await containersPage.locator('#domain').click();
   await containersPage.locator('#domain').fill('example.com');
   await containersPage.getByRole('button', { name: 'Submit domain' }).click();
+  // Wait for either an error or the reloaded page, so that a rejected domain fails here with its error message
+  const errorToast = containersPage.locator('.toast.error');
+  const optionalContainersHeading = containersPage.getByRole('heading', { name: 'Optional containers', exact: true });
+  await expect(errorToast.or(optionalContainersHeading)).toBeVisible({ timeout: 30 * 1000 });
+  expect(await errorToast.allTextContents()).toEqual([]);
+  await expect(optionalContainersHeading).toBeVisible();
 
   // Disable all additional containers
   await containersPage.locator('#talk').uncheck();
