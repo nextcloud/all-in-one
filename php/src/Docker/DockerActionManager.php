@@ -539,8 +539,9 @@ readonly class DockerActionManager {
         }
 
         // Add the hosts (default as NC_DOMAIN:host-gateway, overridable via AIO_EXTRA_HOSTS) to all containers. Merge with already existing entries.
+        // Skip dnsmasq, as it serves its /etc/hosts to the LAN clients, which cannot reach the docker-internal host-gateway ip.
         $extraHosts = $this->configurationManager->getExtraHosts();
-        if (count($extraHosts) > 0) {
+        if (count($extraHosts) > 0 && $container->identifier !== 'nextcloud-aio-dnsmasq') {
             $existingExtraHosts = $requestBody['HostConfig']['ExtraHosts'] ?? [];
             $requestBody['HostConfig']['ExtraHosts'] = array_values(array_unique(array_merge($existingExtraHosts, $extraHosts)));
         }
