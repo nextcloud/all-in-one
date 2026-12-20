@@ -29,9 +29,7 @@
     }
 }
 
-https://{$ADDITIONAL_TRUSTED_DOMAIN}:443,
-http://{$APACHE_HOST}:23973, # For Collabora callback and WOPI requests
-{$PROTOCOL}://{$NC_DOMAIN}:{$APACHE_PORT} {
+(nextcloud) {
     header {
         Strict-Transport-Security max-age=31536000;
 
@@ -114,9 +112,15 @@ http://{$APACHE_HOST}:23973, # For Collabora callback and WOPI requests
     }
     redir /.well-known/carddav /remote.php/dav/ 301
     redir /.well-known/caldav /remote.php/dav/ 301
+}
+
+https://{$ADDITIONAL_TRUSTED_DOMAIN}:443,
+{$PROTOCOL}://{$NC_DOMAIN}:{$APACHE_PORT} {
+    import nextcloud
 
     # TLS options
     tls {
+        protocols tls1.3
         issuer acme {
             profile shortlived
             # Disable HTTP challenge because that would require port 80, which we don't get (it's exposed to the mastercontainer).
@@ -124,4 +128,9 @@ http://{$APACHE_HOST}:23973, # For Collabora callback and WOPI requests
             disable_http_challenge
         }
     }
+}
+
+# Plain http, so kept separate from the TLS options above. For Collabora callback and WOPI requests.
+http://{$APACHE_HOST}:23973 {
+    import nextcloud
 }
