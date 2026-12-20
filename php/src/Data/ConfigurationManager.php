@@ -1204,14 +1204,15 @@ class ConfigurationManager
      * That way the containers can reach the public domain via the host (e.g. if hairpin NAT is not available).
      * This can be overridden with AIO_EXTRA_HOSTS env variable, a string with comma separated host:ip mappings.
      * Setting it to an empty string disables the default entry.
+     * @param bool $includeDefault whether to return the default entry if AIO_EXTRA_HOSTS is not set
      * @return list<string>
      */
-    public function getExtraHosts() : array {
+    public function getExtraHosts(bool $includeDefault = true) : array {
         $extraHosts = getenv('AIO_EXTRA_HOSTS');
         if (is_string($extraHosts)) {
             return array_values(array_unique(array_filter(explode(',', $extraHosts))));
         }
-        if ($this->isDesecDomain() && in_array('caddy', $this->aioCommunityContainers, true)) {
+        if ($includeDefault && $this->isDesecDomain() && in_array('caddy', $this->aioCommunityContainers, true)) {
             return [$this->domain . ':host-gateway'];
         }
         return [];
