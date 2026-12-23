@@ -33,7 +33,7 @@ $app = AppFactory::create();
 $responseFactory = $app->getResponseFactory();
 
 // Register Middleware On Container
-$container->set(Guard::class, function () use ($responseFactory) {
+$container->set(Guard::class, function () use ($responseFactory): Guard {
     $guard = new Guard($responseFactory);
     $guard->setPersistentTokenMode(true);
     return $guard;
