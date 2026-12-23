@@ -12,7 +12,7 @@ class DesecManager {
     private const int SLUG_BYTES = 5; // bin2hex → 10-char slug
     private const string SLUG_PATTERN = '/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/';
 
-    private Client $guzzleClient;
+    private readonly Client $guzzleClient;
 
     public function __construct(
         private readonly ConfigurationManager $configurationManager,
