@@ -15,7 +15,7 @@ workflows:
     '.github/workflows/dependency-updates.yml':
         - 'actions/checkout@v7.0.1'
         - 'peter-evans/create-pull-request@v8.1.3'
-        - 'shivammathur/setup-php@2.40.0'
+        - 'shivammathur/setup-php@2.41.0'
     '.github/workflows/desec-api-version-watch.yml': []
     '.github/workflows/docker-lint.yml':
         - 'actions/checkout@v7.0.1'
@@ -36,7 +36,7 @@ workflows:
         - 'azure/setup-helm@v5.1.0'
     '.github/workflows/lint-php.yml':
         - 'actions/checkout@v7.0.1'
-        - 'shivammathur/setup-php@2.40.0'
+        - 'shivammathur/setup-php@2.41.0'
     '.github/workflows/lint-yaml.yml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.2'
@@ -48,7 +48,7 @@ workflows:
         - 'peter-evans/create-pull-request@v8.1.3'
     '.github/workflows/php-deprecation-detector.yml':
         - 'actions/checkout@v7.0.1'
-        - 'shivammathur/setup-php@2.40.0'
+        - 'shivammathur/setup-php@2.41.0'
     '.github/workflows/playwright-on-push.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
@@ -60,10 +60,10 @@ workflows:
     '.github/workflows/psalm-update-baseline.yml':
         - 'actions/checkout@v7.0.1'
         - 'peter-evans/create-pull-request@v8.1.3'
-        - 'shivammathur/setup-php@2.40.0'
+        - 'shivammathur/setup-php@2.41.0'
     '.github/workflows/psalm.yml':
         - 'actions/checkout@v7.0.1'
-        - 'shivammathur/setup-php@2.40.0'
+        - 'shivammathur/setup-php@2.41.0'
     '.github/workflows/shellcheck.yml':
         - 'actions/checkout@v7.0.1'
         - 'ludeeus/action-shellcheck@2.0.0'
@@ -76,7 +76,7 @@ workflows:
         - 'peter-evans/create-pull-request@v8.1.3'
     '.github/workflows/twig-lint.yml':
         - 'actions/checkout@v7.0.1'
-        - 'shivammathur/setup-php@2.40.0'
+        - 'shivammathur/setup-php@2.41.0'
     '.github/workflows/update-copyright.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/update-helm.yml':
@@ -150,9 +150,9 @@ dependencies:
         commit: 'sha1-3ffccacd46053766916f087ce41d627c0b8cf2d1'
         owner_id: 18365890
         repo_id: 197176365
-    'shivammathur/setup-php@2.40.0':
-        ref: '2.40.0'
-        commit: 'sha1-eb7c497e18156a6bbabfef1d3a82760b9eda3962'
+    'shivammathur/setup-php@2.41.0':
+        ref: '2.41.0'
+        commit: 'sha1-c91f2a269170e088f7ac26baf75b2ed61772ce8a'
         owner_id: 1571086
         repo_id: 206578964
     'skjnldsv/check-actor-permission@v3.0':
