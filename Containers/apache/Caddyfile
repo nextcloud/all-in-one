@@ -108,6 +108,13 @@ http://{$APACHE_HOST}:23973, # For Collabora callback and WOPI requests
         reverse_proxy {$HARP_HOST}:8780
     }
 
+    # Aloha Social (Mastodon apps only know the domain, so they cannot use /index.php/apps/social)
+    @alohaSocial path /api/* /oauth/* /.well-known/oauth-authorization-server
+    route @alohaSocial {
+        rewrite * /index.php/apps/social{uri}
+        reverse_proxy 127.0.0.1:8000
+    }
+
     # Nextcloud
     route {
         reverse_proxy 127.0.0.1:8000
