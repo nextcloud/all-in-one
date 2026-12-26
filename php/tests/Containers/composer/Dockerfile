@@ -1,7 +1,7 @@
 FROM docker.io/library/composer:2@sha256:d301f89c4b4af25be5c735b80cac42e3caaa06c638006b10fa81ab39c4d92646
 
-ARG APCU_VERSION=5.1.28
-ARG APCU_SHA256=0e60ba9d0fa4021c57a70c071f3d8f71de236275d084e560d5959fec4edd8c32
+ARG APCU_VERSION=5.2.0
+ARG APCU_SHA256=e01d1d9398dfd3e156b8bde36da054711734ab8ee04e1bac9bdb84bf153c3a5c
 
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
 RUN curl -fsSL --retry 5 -o /tmp/apcu.tar.gz "https://github.com/krakjoe/apcu/archive/refs/tags/v$APCU_VERSION.tar.gz" \
