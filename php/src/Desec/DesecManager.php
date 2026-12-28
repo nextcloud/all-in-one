@@ -641,8 +641,8 @@ class DesecManager {
             // Besides the addresses, the output contains e.g. the target of a CNAME
             $flag = $family === 'ipv4' ? FILTER_FLAG_IPV4 : FILTER_FLAG_IPV6;
             $ips  = array_values(array_filter(
-                array_map(fn (string $line) => $this->parseIp($line, $flag), explode("\n", $output)),
-                fn (?string $ip) => $ip !== null,
+                array_map(fn (string $line): ?string => $this->parseIp($line, $flag), explode("\n", $output)),
+                fn (?string $ip): bool => $ip !== null,
             ));
             sort($ips);
 

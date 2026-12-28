@@ -33,7 +33,7 @@ $app = AppFactory::create();
 $responseFactory = $app->getResponseFactory();
 
 // Register Middleware On Container
-$container->set(Guard::class, function () use ($responseFactory) {
+$container->set(Guard::class, function () use ($responseFactory): Guard {
     $guard = new Guard($responseFactory);
     $guard->setPersistentTokenMode(true);
     return $guard;
@@ -111,7 +111,7 @@ $app->post('/api/desec/register', \AIO\Controller\DesecController::class . ':Reg
 $app->post('/api/desec/reset', \AIO\Controller\DesecController::class . ':Reset');
 
 // Views
-$app->get('/containers', function (Request $request, Response $response, array $args) use ($container) {
+$app->get('/containers', function (Request $request, Response $response, array $args) use ($container): Response {
     $view = Twig::fromRequest($request);
     $view->addExtension(new \AIO\Twig\ClassExtension());
     /** @var \AIO\Data\ConfigurationManager $configurationManager */
@@ -200,7 +200,7 @@ $app->get('/containers', function (Request $request, Response $response, array $
 // iframe so the user can run the multi-step register -> verify -> domain process (adjusting
 // the inputs and re-submitting as needed) without reloading the whole page each time. Once a
 // deSEC domain is configured the view tells the parent window to reload (see desec-done.js).
-$app->get('/desec', function (Request $request, Response $response, array $args) use ($container) {
+$app->get('/desec', function (Request $request, Response $response, array $args) use ($container): Response {
     $view = Twig::fromRequest($request);
     /** @var \AIO\Data\ConfigurationManager $configurationManager */
     $configurationManager = $container->get(\AIO\Data\ConfigurationManager::class);
@@ -216,7 +216,7 @@ $app->get('/desec', function (Request $request, Response $response, array $args)
     ])->withHeader('Cache-Control', 'no-store');
 })->setName('desec');
 
-$app->get('/login', function (Request $request, Response $response, array $args) use ($container) {
+$app->get('/login', function (Request $request, Response $response, array $args) use ($container): Response {
     $view = Twig::fromRequest($request);
     /** @var \AIO\Docker\DockerActionManager $dockerActionManager */
     $dockerActionManager = $container->get(\AIO\Docker\DockerActionManager::class);
@@ -229,7 +229,7 @@ $app->get('/login', function (Request $request, Response $response, array $args)
     ]);
 });
 
-$app->get('/setup', function (Request $request, Response $response, array $args) use ($container) {
+$app->get('/setup', function (Request $request, Response $response, array $args) use ($container): Response {
     $view = Twig::fromRequest($request);
     /** @var \AIO\Data\Setup $setup */
     $setup = $container->get(\AIO\Data\Setup::class);
@@ -251,7 +251,7 @@ $app->get('/setup', function (Request $request, Response $response, array $args)
     )->withHeader('Cache-Control', 'no-store');
 });
 
-$app->get('/log', function (Request $request, Response $response, array $args) use ($container) {
+$app->get('/log', function (Request $request, Response $response, array $args) use ($container): Response {
     $params = $request->getQueryParams();
     $id = $params['id'] ?? '';
     if (!str_starts_with($id, 'nextcloud-aio-')) {
@@ -268,7 +268,7 @@ $app->get('/log', function (Request $request, Response $response, array $args) u
 });
 
 // Auth Redirector
-$app->get('/', function (\Psr\Http\Message\RequestInterface $request, Response $response, array $args) use ($container) {
+$app->get('/', function (\Psr\Http\Message\RequestInterface $request, Response $response, array $args) use ($container): Response {
     /** @var \AIO\Auth\AuthManager $authManager */
     $authManager = $container->get(\AIO\Auth\AuthManager::class);
 
@@ -297,7 +297,7 @@ $errorMiddleware = $app->addErrorMiddleware(false, true, true);
 // Set a custom Not Found handler, which doesn't pollute the app output with 404 errors.
 $errorMiddleware->setErrorHandler(
     \Slim\Exception\HttpNotFoundException::class,
-    function (Request $request, Throwable $exception, bool $displayErrorDetails) use ($app) {
+    function (Request $request, Throwable $exception, bool $displayErrorDetails) use ($app): Response {
         $response = $app->getResponseFactory()->createResponse();
         $response->getBody()->write('Not Found');
         return $response->withStatus(404);
@@ -307,7 +307,7 @@ $errorMiddleware->setErrorHandler(
 // Set another custom error handler, which doesn't pollute the app output with 405 errors.
 $errorMiddleware->setErrorHandler(
     \Slim\Exception\HttpMethodNotAllowedException::class,
-    function (Request $request, Throwable $exception, bool $displayErrorDetails) use ($app) {
+    function (Request $request, Throwable $exception, bool $displayErrorDetails) use ($app): Response {
         $response = $app->getResponseFactory()->createResponse();
         $response->getBody()->write('Method not allowed');
         return $response->withStatus(405);
