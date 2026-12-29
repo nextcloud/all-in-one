@@ -11,8 +11,8 @@ FROM composer:2.11 AS composer
 # From https://github.com/docker-library/php/blob/master/8.5/alpine3.25/fpm/Dockerfile
 FROM php:8.5-fpm-alpine3.25
 
-ARG APCU_VERSION=5.1.28
-ARG APCU_SHA256=0e60ba9d0fa4021c57a70c071f3d8f71de236275d084e560d5959fec4edd8c32
+ARG APCU_VERSION=5.2.0
+ARG APCU_SHA256=e01d1d9398dfd3e156b8bde36da054711734ab8ee04e1bac9bdb84bf153c3a5c
 
 EXPOSE 80
 EXPOSE 8080
